@@ -24,6 +24,25 @@ const RETIRED = "The source session was reset or deleted.";
 const MAX_BATCH = 100;
 
 class SessionCollision extends Error {}
+
+// The host supplies a typed cause on refusal but only a string on settlement.
+function archived(error: unknown): boolean {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  if (cause instanceof Error && cause.name === "SessionWorkStartError" &&
+      "reason" in cause && cause.reason === "archived") return true;
+  return /^(?:SessionWorkStartError: )?Session ".+" is archived\./.test(
+    error instanceof Error ? error.message : String(error),
+  );
+}
+
+async function undeliverable(decisions: DecisionsApi, frozen: Decision[], error: string) {
+  await transitionBatch(decisions, frozen, ({ preparing, awaitingSettlement, ...d }) => ({
+    ...d, state: "undeliverable", error,
+  }));
+}
+
+const ARCHIVED = "The session is archived. Restore it before starting new work.";
+
 type DispatchRun = {
   controller: AbortController;
   sessionId?: string;
@@ -194,12 +213,8 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       }));
     } catch (error) {
       if (signal.aborted) return;
-      if (error instanceof SessionCollision) {
-        await transitionBatch(decisions, frozen, ({ preparing, awaitingSettlement, ...d }) => ({
-          ...d, state: "undeliverable", error: error.message,
-        }));
-        return;
-      }
+      if (error instanceof SessionCollision) return undeliverable(decisions, frozen, error.message);
+      if (archived(error)) return undeliverable(decisions, frozen, ARCHIVED);
       // A failed journal write can have an unknown outcome. Recovery reads it before choosing a key.
       if (admitted) await failed(frozen, error);
       throw error;
@@ -245,6 +260,11 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       }
     } catch (error) {
       if (eventSignal.aborted) return;
+      if (archived(error)) {
+        await undeliverable(decisions, frozen, ARCHIVED);
+        kick(flight.source.sessionKey);
+        return;
+      }
       await failed(frozen, error);
       throw error;
     } finally {

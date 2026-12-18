@@ -6,7 +6,7 @@ import { scheduled } from "./scheduler.js";
 
 type Options = Parameters<OpenClawPluginApi["runtime"]["system"]["enqueueSessionEvent"]>[1];
 type Notice = Parameters<OpenClawPluginApi["runtime"]["system"]["postSessionNotice"]>[0];
-type Outcome = { status: "completed" | "cancelled" | "failed"; executionStarted: boolean; previouslyCommitted?: true };
+type Outcome = { status: "completed" | "cancelled" | "failed"; executionStarted: boolean; previouslyCommitted?: true; error?: string };
 export const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function deferred<T>() {
@@ -25,8 +25,8 @@ export function events() {
   const warnings: string[] = [];
   const calls: Array<{
     text: string; options: Options;
-    accept: () => void; refuse: () => void;
-    settle: (status?: Outcome["status"]) => void;
+    accept: () => void; refuse: (error?: string, cause?: Error) => void;
+    settle: (status?: Outcome["status"], error?: string) => void;
   }> = [];
   const contexts = new Map<string, string>();
   const host = { capture: async () => {}, cancelOnAbort: true };
@@ -60,22 +60,22 @@ export function events() {
         async captureSessionEventTarget() { await host.capture(); return target; },
         enqueueSessionEvent(text: string, options: Options) {
           const key = `${sessions.get(options.sessionKey)}:${options.idempotencyKey}`;
-          const acceptance = deferred<{ ok: boolean; error?: string }>();
+          const acceptance = deferred<{ ok: boolean; error?: string; cause?: Error }>();
           const settlement = deferred<Outcome>();
           let started = false;
           let owns = false;
           const call = {
             text, options,
             accept() { acceptance.resolve({ ok: true }); recorded.add(key); started = true; },
-            refuse() {
+            refuse(error = "Not admitted", cause?: Error) {
               if (owns) pending.delete(key);
-              acceptance.resolve({ ok: false, error: "Not admitted" });
-              settlement.resolve({ status: "failed", executionStarted: false });
+              acceptance.resolve({ ok: false, error, cause });
+              settlement.resolve({ status: "failed", executionStarted: false, error });
             },
-            settle(status: Outcome["status"] = "completed") {
+            settle(status: Outcome["status"] = "completed", error?: string) {
               pending.delete(key);
               if (!started) acceptance.resolve({ ok: false, error: "Not admitted" });
-              settlement.resolve({ status, executionStarted: started });
+              settlement.resolve({ status, executionStarted: started, error });
             },
           };
           calls.push(call);

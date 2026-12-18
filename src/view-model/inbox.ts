@@ -110,7 +110,14 @@ export function settledAction(d: DecisionView) {
 
 export function delivery(d: DecisionView) {
   if (d.delivery.awaitingSettlement) return "Queued or running in the agent’s session.";
-  if (startedSession(d)) return "This answer started its own session. Make changes there.";
+  if (d.delivery.state === "undeliverable" && d.delivery.error) return d.delivery.error;
+  if (startedSession(d)) {
+    const notice = d.delivery.sourceNotice;
+    if (notice?.state === "undeliverable") {
+      return `This answer started its own session. Couldn’t notify the original session. ${notice.error ?? ""}`.trim();
+    }
+    return "This answer started its own session. Make changes there.";
+  }
   return states[d.delivery.state];
 }
 

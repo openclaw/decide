@@ -390,3 +390,78 @@ test("refused source admission preserves order during backoff without delaying a
   assert.match(f.calls[3].text, /Question next/);
   await service.stop();
 });
+
+const archiveFailure = `SessionWorkStartError: Session "${caller.sessionKey}" is archived. Restore it before starting new work.`;
+for (const stage of ["capture", "refused", "settlement"] as const) {
+  test(`archived ${stage} is terminal for every member, including after restart`, async () => {
+    const f = events();
+    const service = await f.start();
+    await f.answer("one");
+    await f.answer("two");
+    const cause = Object.assign(new Error("Restore this session first"), {
+      name: "SessionWorkStartError", reason: "archived",
+    });
+    if (stage === "capture") f.host.capture = async () => { throw cause; };
+    await service.fire();
+    if (stage === "refused") f.calls[0].refuse("Work refused", cause);
+    if (stage === "settlement") {
+      f.calls[0].accept();
+      f.calls[0].settle("failed", archiveFailure);
+    }
+    await flush();
+    for (const id of ["D-1", "D-2"]) {
+      const { delivery } = await f.get(id);
+      assert.equal(delivery.state, "undeliverable");
+      assert.match(delivery.error!, /archived.*Restore/);
+      assert.equal(delivery.awaitingSettlement, undefined);
+    }
+    await service.fire(60_000);
+    await service.stop();
+    const next = await f.restart();
+    await next.fire(60_000);
+    assert.equal(f.calls.length, stage === "capture" ? 0 : 1);
+    assert.equal(f.warnings.length, 0);
+    assert.equal(f.notices.length, 0);
+    await next.stop();
+  });
+}
+
+test("archived source notification cannot undo or retry a successful launch", async () => {
+  const f = events();
+  const service = await f.start();
+  await f.answer("launch", "new");
+  await service.fire();
+  f.calls[0].accept();
+  f.calls[0].settle();
+  await service.fire();
+  f.calls[1].refuse(archiveFailure);
+  await service.fire(60_000);
+  assert.equal(f.calls.length, 2);
+  const { delivery } = await f.get("D-1");
+  assert.equal(delivery.state, "sent");
+  assert.equal(delivery.sourceNotice?.state, "undeliverable");
+  assert.match(delivery.sourceNotice?.error ?? "", /archived/);
+  await service.stop();
+});
+
+test("a transient refusal cannot delay a different source session", async () => {
+  const f = events();
+  const service = await f.start();
+  await f.answer("first");
+  await service.fire();
+  f.calls[0].refuse();
+  await flush();
+  const other = { ...caller, sessionKey: "agent:main:other", sessionId: "other" };
+  f.sessions.set(other.sessionKey, other.sessionId);
+  const d = await f.add("other", other);
+  const pending = await f.decisions.answer(d.id, d.revision, { kind: "close" });
+  await f.decisions.commit(d.id, pending.pending!.opId);
+  await service.fire();
+  assert.equal(f.calls[1].options.sessionKey, other.sessionKey);
+  f.calls[1].accept();
+  f.calls[1].settle();
+  await flush();
+  assert.equal((await f.get(d.id)).delivery.state, "sent");
+  assert.equal((await f.get("D-1")).delivery.state, "failed");
+  await service.stop();
+});

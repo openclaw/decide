@@ -196,3 +196,11 @@ test("awaiting settlement is queued or running, not an uncertain replay", () => 
   delete d.delivery.awaitingSettlement;
   assert.equal(delivery(d), "Delivery couldn’t be confirmed.");
 });
+
+test("an archived delivery shows its reason, including a failed launch notification", () => {
+  const failure = { state: "undeliverable", error: "The session is archived." } as const;
+  const d = decision("a", { status: "answered", answer, delivery: failure });
+  assert.equal(delivery(d), failure.error);
+  d.delivery = { state: "sent", channel: "new-session", sourceNotice: failure };
+  assert.match(delivery(d), /started its own session.*archived/);
+});
