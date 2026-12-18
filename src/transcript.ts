@@ -110,7 +110,9 @@ export function normalizeTranscript(
         details.toolName === "decision_add" &&
         typeof details.toolCallId === "string"
       ) {
-        lookup(details.toolCallId).forEach(emit);
+        // Custom events can arrive in completion order, without their parent message.
+        const parent = nestedCall(details.toolCallId)?.parent;
+        lookup(parent ?? details.toolCallId).forEach(emit);
       }
       continue;
     }

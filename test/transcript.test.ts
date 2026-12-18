@@ -67,6 +67,19 @@ test("parent ids work directly; custom-only activity can recover the nested deci
   assert.equal(anchorIndex(sanitized, "a|b"), 0);
 });
 
+test("custom-only siblings are emitted in call order even when results arrive in reverse", () => {
+  const result = normalizeTranscript(
+    [custom(10), custom(2)],
+    [decision(10), decision(2)],
+    nested(10),
+  );
+  assert.equal(anchorIndex(result, nested(10)), 1);
+  assert.deepEqual(
+    result.items.map((entry) => entry.kind === "decision" && entry.decisionId),
+    ["D-2", "D-10"],
+  );
+});
+
 test("unrelated dispatches, lookalike ids and arbitrary custom messages cannot create anchors", () => {
   const result = normalizeTranscript(
     [
