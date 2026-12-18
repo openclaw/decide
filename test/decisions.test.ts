@@ -86,6 +86,31 @@ test("concurrent creates dedupe, cap open blocking in each physical session, and
   assert.equal((await restarted.create(input)).decision.id, "D-7");
 });
 
+test("call reservations include agent, key and physical session, but not run", async () => {
+  const { decisions, store } = fixture();
+  for (const patch of [{}, { agentId: "other" }, { sessionKey: "other" }, { sessionId: "other" }]) {
+    const source = { ...input.source, ...patch };
+    const first = await decisions.create({ ...input, source });
+    assert.equal(first.deduped, false);
+    const retry = await createDecisionsWithStore(store).create({
+      ...input, source: { ...source, runId: "retry" },
+    });
+    assert.deepEqual(retry, { ...first, deduped: true });
+  }
+  assert.equal((await decisions.list()).length, 4);
+});
+
+test("a reservation pointing at another physical session is a conflict, not a retry", async () => {
+  const { decisions, store, add } = fixture();
+  const d = await add();
+  const { comparison } = await store.decisions.observe(d.id);
+  await store.decisions.compareAndApply(d.id, comparison, {
+    operation: "update", action: "set",
+    value: { ...d, source: { ...d.source, sessionId: "other" } },
+  });
+  await assert.rejects(decisions.create(input), DecisionConflictError);
+});
+
 test("interrupted creation resumes the same reservation; a full store still updates and dedupes", async () => {
   const { store, decisions: api, add } = fixture(1);
   const apply = store.decisions.compareAndApply;

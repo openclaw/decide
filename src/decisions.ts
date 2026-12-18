@@ -9,7 +9,16 @@ import {
 } from "./decisions-api.js";
 import * as lifecycle from "./lifecycle.js";
 import { runtimeStore, type DecisionStore, type KeyedStore } from "./store.js";
-import { DECISION_STORE_CAPACITY, type CreateDecisionInput, type Decision } from "./types.js";
+import {
+  DECISION_STORE_CAPACITY,
+  type CreateDecisionInput,
+  type Decision,
+  type DecisionSource,
+} from "./types.js";
+
+function callScope({ agentId, sessionKey, sessionId, toolCallId }: DecisionSource) {
+  return JSON.stringify([agentId, sessionKey, sessionId, toolCallId]);
+}
 
 export function createDecisions(api: OpenClawPluginApi): DecisionsApi {
   return createDecisionsWithStore(runtimeStore(api), {
@@ -71,14 +80,14 @@ export function createDecisionsWithStore(
 
   async function create(input: CreateDecisionInput) {
     const { value: catalog, comparison } = await store.catalog.observe("ids");
-    const hash = createHash("sha256").update(input.source.toolCallId).digest("hex");
+    const scope = callScope(input.source);
+    const hash = createHash("sha256").update(scope).digest("hex");
     const reserved = catalog?.byCall[hash];
     const lastId = (catalog?.lastId ?? 0) + 1;
     const id = reserved ?? `D-${lastId}`;
     const row = await store.decisions.observe(id);
     if (row.value) {
-      if (row.value.source.toolCallId !== input.source.toolCallId)
-        throw new DecisionConflictError(id);
+      if (callScope(row.value.source) !== scope) throw new DecisionConflictError(id);
       return { decision: row.value, deduped: true };
     }
     const all = await list();
