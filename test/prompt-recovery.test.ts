@@ -12,7 +12,9 @@ function setup() {
   type Hook = (event: object, context: object) => Promise<{ prependContext: string } | undefined>;
   const hooks = new Map<string, Hook>();
   let settle!: (event: object) => Promise<void>;
+  let dispose!: () => Promise<void>;
   const api = { ...f.api,
+    lifecycle: { onDispose(cleanup: typeof dispose) { dispose = cleanup; } },
     on(name: string, hook: Hook) { hooks.set(name, hook); },
     agent: { events: { registerAgentEventSubscription({ handle }: { handle: typeof settle }) { settle = handle; } } },
   } as unknown as OpenClawPluginApi;
@@ -35,7 +37,7 @@ function setup() {
     await flush();
     await service.stop();
   }
-  return { ...f, build, finish, end, both, handover: () => register(createDecisionsWithStore(f.store, { now: f.now })) };
+  return { ...f, build, finish, end, both, dispose: () => dispose(), handover: () => register(createDecisionsWithStore(f.store, { now: f.now })) };
 }
 
 const success = { phase: "end", executionSettled: true };
@@ -169,4 +171,25 @@ test("a correction cannot rewrite an in-flight prompt, and its receipt is not th
   await f.finish("run", success);
   assert.deepEqual((await f.get(row.id)).delivery, replacement.delivery);
   assert.equal((await f.get(row.id)).promptClaim, undefined);
+});
+
+test("disposal joins a pending prompt write before a new generation replays the claim", async () => {
+  const f = setup();
+  await f.answer("original", "passive");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const setDelivery = f.decisions.setDelivery;
+  f.decisions.setDelivery = async (...args) => { await gate; return setDelivery(...args); };
+  const building = f.build("run");
+  await flush();
+  let disposed = false;
+  const disposing = f.dispose().then(() => { disposed = true; });
+  await flush();
+  assert.equal(disposed, false);
+  release();
+  const context = await building;
+  await disposing;
+  f.handover();
+  assert.equal(await f.build("run"), context);
+  assert.equal(await f.build("other"), undefined);
 });

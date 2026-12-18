@@ -11,6 +11,9 @@
   "activation": {
     "onStartup": true
   },
+  "reload": {
+    "turnHandover": true
+  },
   "uiCapabilities": [
     "page",
     "navigation",
