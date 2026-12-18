@@ -63,7 +63,7 @@ export type PromptClaim = {
   context?: string;
 };
 
-export type Delivery = {
+type DispatchState = {
   state: DeliveryState;
   channel?: "prompt" | "event" | "new-session";
   answerRevision?: number;
@@ -76,10 +76,14 @@ export type Delivery = {
   reservedSessionId?: string;
   admitted?: boolean;
   awaitingSettlement?: boolean;
-  sourceNotified?: boolean;
-  sourceRetired?: boolean;
   at?: number;
   error?: string;
+};
+
+export type Delivery = DispatchState & {
+  sourceNotice?: DispatchState;
+  sourceNotified?: boolean;
+  sourceRetired?: boolean;
 };
 
 export type Effect = {

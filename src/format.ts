@@ -19,6 +19,9 @@ function resolvedLine(decision: Decision): string {
   const { id, answer, delivery, history, effects } = decision;
   if (!answer) throw new Error(`${id} has no committed answer`);
   const current = describe(decision, answer);
+  if (delivery.channel === "new-session" && delivery.state === "sent") {
+    return `- ${id} ${quote(decision.title)} → ${current}; started a new session: ${delivery.newSessionKey ?? "unknown"}. The work continues there, not here.`;
+  }
   const previous = history.find((entry) => entry.revision === delivery.replacesRevision);
   if (delivery.correction && previous) {
     const earlier = effects.filter((effect) => effect.answerRevision === previous.revision);
@@ -36,16 +39,6 @@ export function formatOpen(decisions: Decision[]): string {
   return [
     "Open decisions in Decide (use decision_resolve if the person settles one in this conversation):",
     ...decisions.map((item) => `- ${item.id} (${item.blocking ? "blocking" : "advisory"}) ${quote(item.title)}`),
-  ].join("\n");
-}
-
-export function formatStarted(decisions: Decision[]): string {
-  return [
-    "Decisions answered in Decide that started new sessions (the work continues there, not here):",
-    ...decisions.map((item) => {
-      const option = item.options.find((o) => o.id === item.answer?.optionId);
-      return `- ${item.id} ${quote(item.title)} → ${quote(option?.label ?? "")}; new session: ${item.delivery.newSessionKey ?? "unknown"}`;
-    }),
   ].join("\n");
 }
 

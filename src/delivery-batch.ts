@@ -10,11 +10,24 @@ export function commitOrder(a: Decision, b: Decision): number {
 }
 
 export function startsSession(d: Decision): boolean {
-  return d.answer?.kind === "option" && d.options.some((o) => o.id === d.answer?.optionId && o.startsSession);
+  return !isNotice(d) && d.answer?.kind === "option" && d.options.some((o) => o.id === d.answer?.optionId && o.startsSession);
 }
 
-export function needsEvent(d: Decision): boolean {
-  return d.blocking || !!d.delivery.correction || d.delivery.channel === "event";
+function isNotice({ delivery }: Decision): boolean {
+  return delivery.channel === "new-session" && delivery.state === "sent" && !delivery.awaitingSettlement;
+}
+
+/** Source notifications have their own receipt; keep the successful session launch intact. */
+export function dispatchDelivery(row: Decision): Delivery {
+  const { delivery } = row;
+  if (!isNotice(row)) return delivery;
+  if (delivery.sourceNotified || delivery.sourceRetired) return { state: "not-needed" };
+  return delivery.sourceNotice ?? { state: "queued", answerRevision: row.answer!.revision };
+}
+
+export function withDispatchDelivery(row: Decision, next: Delivery): Delivery {
+  if (!isNotice(row)) return next;
+  return { ...row.delivery, sourceNotice: next, sourceNotified: next.state === "sent" };
 }
 
 /** Recheck ownership on the current row, including after an unrelated concurrent edit. */
@@ -44,9 +57,10 @@ export async function transitionBatch(
 ): Promise<void> {
   for (const original of batch) {
     await updateDelivery(decisions, original.id, (current) => {
-      if (current.delivery.batchId !== original.delivery.batchId || current.answer?.revision !== original.answer?.revision ||
-          current.delivery.state === "undeliverable") return;
-      return update(current.delivery);
+      const delivery = dispatchDelivery(current);
+      if (delivery.batchId !== dispatchDelivery(original).batchId || current.answer?.revision !== original.answer?.revision ||
+          delivery.state === "undeliverable" || delivery.state === "not-needed") return;
+      return withDispatchDelivery(current, update(delivery));
     });
   }
 }
