@@ -6,11 +6,12 @@ import {
   DecideMethods,
   type AnswerResult,
   type GetResult,
+  type ListResult,
   type TranscriptResult,
 } from "../src/protocol.js";
 import { decisionList } from "../src/ranking.js";
 import { normalizeTranscript } from "../src/transcript.js";
-import { DECISION_STORE_CAPACITY } from "../src/types.js";
+import { DECISION_STORE_CAPACITY, type Decision } from "../src/types.js";
 import { caller, fixture, input } from "./core-fixtures.js";
 
 type Handler = Parameters<OpenClawPluginApi["registerGatewayMethod"]>[1];
@@ -19,12 +20,32 @@ function gateway(messages: unknown[] = []) {
   const f = fixture();
   const handlers = new Map<string, Handler>();
   const reads: unknown[] = [];
+  const titleReads: unknown[] = [];
+  const sessions = new Map<string, { sessionId: string; displayName?: string; label?: string }>();
   const api = {
+    config: { session: { store: "custom" } },
     registerGatewayMethod(name: string, handler: Handler, options: unknown) {
       assert.deepEqual(options, { scope: "operator.admin" });
       handlers.set(name, handler);
     },
     runtime: {
+      agent: {
+        session: {
+          resolveStorePath(store: string, { agentId }: { agentId: string }) {
+            return `${store}/${agentId}`;
+          },
+          async listSessionEntriesByKeyAsync(params: {
+            agentId: string; keySelection: { keys: string[] };
+          }) {
+            titleReads.push(params);
+            if (params.agentId === "unavailable") throw new Error("missing store");
+            return params.keySelection.keys.flatMap((sessionKey) => {
+              const entry = sessions.get(sessionKey);
+              return entry ? [{ sessionKey, entry }] : [];
+            });
+          },
+        },
+      },
       subagent: {
         async getSessionMessages(params: unknown) {
           reads.push(params);
@@ -52,14 +73,16 @@ function gateway(messages: unknown[] = []) {
     if (expectedError) assert.equal(payload, undefined);
     return payload as T;
   }
-  return { ...f, request, reads };
+  return { ...f, request, reads, titleReads, sessions };
 }
+
+const fallback = (d: Decision) => ({ ...d, sessionTitle: "Session · physical" });
 
 test("admin methods get, answer, undo, commit now, and change use the same op/revision guards", async () => {
   const { request, add } = gateway();
   const d = await add();
   const { id } = d;
-  assert.deepEqual(await request("decide.get", { id }), { decision: d });
+  assert.deepEqual(await request("decide.get", { id }), { decision: fallback(d) });
   const params = { id, expectedRevision: 1, answer: { kind: "text", text: "OK" } };
   const first = await request<AnswerResult>("decide.answer", params);
   assert.equal(first.commitAt, 5000);
@@ -114,7 +137,7 @@ test("blocking, urgency, age order; pending remains open; done uses time settled
   const p = await decisions.answer(d.id, 1, { kind: "close" });
   const pending = { ...p };
   assert.deepEqual(await request("decide.list", { view: "open" }), {
-    decisions: [c, pending, e, b, a],
+    decisions: [c, pending, e, b, a].map(fallback),
     storeFull: false,
   });
   const closed = await decisions.commit(d.id, p.pending!.opId);
@@ -123,11 +146,11 @@ test("blocking, urgency, age order; pending remains open; done uses time settled
   clock.time++;
   const withdrawn = await decisions.agentUpdate(b.id, caller, { withdraw: { reason: "gone" } });
   assert.deepEqual(await request("decide.list", { view: "done" }), {
-    decisions: [withdrawn, resolved, closed],
+    decisions: [withdrawn, resolved, closed].map(fallback),
     storeFull: false,
   });
   assert.deepEqual(await request("decide.list", { view: "open", sessionKey: caller.sessionKey }), {
-    decisions: [a],
+    decisions: [fallback(a)],
     storeFull: false,
   });
   assert.deepEqual(
@@ -137,6 +160,50 @@ test("blocking, urgency, age order; pending remains open; done uses time settled
     }),
     { decisions: [], storeFull: true },
   );
+});
+
+test("admin reads batch titles by agent, prefer display names, and refresh without persisting", async () => {
+  const { request, add, decisions, sessions, titleReads } = gateway();
+  const d = await add();
+  await add("second");
+  await add("label", { ...caller, sessionKey: "agent:main:label" });
+  await add("missing", { ...caller, agentId: "unavailable", sessionKey: "agent:unavailable:demo" });
+  const entry = { sessionId: caller.sessionId, displayName: "  Inbox review  ", label: "Ignored" };
+  sessions.set(caller.sessionKey, entry);
+  sessions.set("agent:main:label", { sessionId: caller.sessionId, displayName: " ", label: " Demo " });
+  const pending = await decisions.answer(d.id, 1, { kind: "close" });
+  const list = await request<ListResult>("decide.list", { view: "open" });
+  assert.deepEqual(list.decisions.map((row) => row.sessionTitle), [
+    "Inbox review", "Inbox review", "Demo", "Session · physical",
+  ]);
+  assert.deepEqual(titleReads, [
+    {
+      agentId: "main", storePath: "custom/main",
+      keySelection: { kind: "exact", keys: [caller.sessionKey, "agent:main:label"] },
+    },
+    {
+      agentId: "unavailable", storePath: "custom/unavailable",
+      keySelection: { kind: "exact", keys: ["agent:unavailable:demo"] },
+    },
+  ]);
+  entry.displayName = "Renamed";
+  const get = await request<GetResult>("decide.get", { id: d.id });
+  assert.equal(get.decision.sessionTitle, "Renamed");
+  const transcript = await request<TranscriptResult>("decide.transcript", {
+    agentId: caller.agentId, sessionKey: caller.sessionKey, anchorToolCallId: d.source.toolCallId,
+  });
+  assert.equal(transcript.sessionTitle, "Renamed");
+  assert.equal(titleReads.length, 4);
+  assert.deepEqual(await decisions.get(d.id), pending);
+});
+
+test("a reused session key never supplies a replacement session’s title", async () => {
+  const { request, add, sessions } = gateway();
+  const sessionId = "3609a4fd-83f8-415d-87cc-f26aaf956391";
+  const { id } = await add("old", { ...caller, sessionId });
+  sessions.set(caller.sessionKey, { sessionId: "replacement", displayName: "Wrong session" });
+  const result = await request<GetResult>("decide.get", { id });
+  assert.equal(result.decision.sessionTitle, "Session · 3609a4fd");
 });
 
 const tool = (name: string, id: string) => ({
@@ -190,6 +257,7 @@ test("transcript reads in request, anchors only mapped calls, never returns inte
   const actual = await request<TranscriptResult>("decide.transcript", params);
   assert.deepEqual(reads, [{ sessionKey: caller.sessionKey, limit: 200 }]);
   assert.deepEqual(actual, {
+    sessionTitle: "Session · physical",
     anchorFound: true,
     items: [
       { kind: "user", text: "Please check", at: 123 },

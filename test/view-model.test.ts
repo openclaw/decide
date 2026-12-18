@@ -145,7 +145,8 @@ test("summaries use labels and readable copy rather than internal identifiers", 
     summary(decision("a", { answer: { ...answer, kind: "close", text: "Wait" } })),
     "Closed without answering: Wait",
   );
-  assert.equal(sessionName(decision("a")), "Untitled session");
+  assert.equal(sessionName(decision("a")), "Session · session");
+  assert.equal(sessionName(decision("a", { sessionTitle: " Review " })), "Review");
   assert.equal(age(0, 60_000), "1m ago");
   assert.equal(age(0, 86_400_000), "1d ago");
 });

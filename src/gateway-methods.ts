@@ -9,6 +9,7 @@ import {
 } from "./decisions-api.js";
 import { DecideMethods, type AnswerResult, type GetResult } from "./protocol.js";
 import { decisionList } from "./ranking.js";
+import { readSessionTitles } from "./session-title.js";
 import { normalizeTranscript } from "./transcript.js";
 
 const strict = { additionalProperties: false };
@@ -79,13 +80,19 @@ export function registerGatewayMethods(
     );
   }
 
-  register(DecideMethods.list, list, async (params) =>
-    decisionList(await decisions.list(), params),
-  );
+  register(DecideMethods.list, list, async (params) => {
+    const result = decisionList(await decisions.list(), params);
+    const title = await readSessionTitles(api, result.decisions.map((d) => d.source));
+    return {
+      ...result,
+      decisions: result.decisions.map((d) => ({ ...d, sessionTitle: title(d.source) })),
+    };
+  });
   register(DecideMethods.get, Type.Object({ id }, strict), async ({ id }): Promise<GetResult> => {
     const decision = await decisions.get(id);
     if (!decision) throw new DecisionNotFoundError(id);
-    return { decision };
+    const title = await readSessionTitles(api, [decision.source]);
+    return { decision: { ...decision, sessionTitle: title(decision.source) } };
   });
   register(
     DecideMethods.answer,
@@ -113,7 +120,14 @@ export function registerGatewayMethods(
       const matches = (await decisions.list({ sessionKey })).filter(
         (d) => d.source.agentId === agentId,
       );
-      return normalizeTranscript(messages, matches, anchorToolCallId);
+      const source = matches.find((d) => d.source.toolCallId === anchorToolCallId)?.source ?? {
+        agentId, sessionKey,
+      };
+      const title = await readSessionTitles(api, [source]);
+      return {
+        ...normalizeTranscript(messages, matches, anchorToolCallId),
+        sessionTitle: title(source),
+      };
     },
   );
 }

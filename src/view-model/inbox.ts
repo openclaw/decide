@@ -1,4 +1,5 @@
 import type { DecisionView, TranscriptResult } from "../protocol.js";
+import { fallbackTitle } from "../session-title.js";
 import type { AnswerInput, DecisionOption, DeliveryState } from "../types.js";
 
 export type Tab = "open" | "done";
@@ -55,7 +56,7 @@ export function remaining(commitAt: number, now: number) {
 }
 
 export function sessionName(d: DecisionView) {
-  return d.sessionTitle?.trim() || "Untitled session";
+  return d.sessionTitle?.trim() || fallbackTitle(d.source);
 }
 
 export function age(time: number, now = Date.now()) {
