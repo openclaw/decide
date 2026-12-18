@@ -120,13 +120,24 @@ export function undo(d: Decision, opId: string, now: number): Decision {
 export function commit(d: Decision, opId: string): Decision {
   const { answer } = pendingAnswer(d, opId);
   const { pending, ...rest } = d;
-  const correction = ["sent", "in-prompt", "uncertain"].includes(d.delivery.state);
+  const delivered = ["sent", "in-prompt", "uncertain", "not-needed"].includes(d.delivery.state);
+  const unsentCorrection = d.delivery.state === "queued" && d.delivery.correction === true;
+  const replacesRevision = delivered
+    ? d.answer?.revision
+    : unsentCorrection
+      ? d.delivery.replacesRevision
+      : undefined;
   return {
     ...rest,
     status: answer.kind === "close" ? "closed" : "answered",
     answer,
     history: d.answer ? [...d.history, d.answer] : d.history,
-    delivery: { state: "queued", answerRevision: answer.revision, correction },
+    delivery: {
+      state: "queued",
+      answerRevision: answer.revision,
+      correction: delivered || unsentCorrection,
+      ...(replacesRevision !== undefined ? { replacesRevision } : {}),
+    },
   };
 }
 

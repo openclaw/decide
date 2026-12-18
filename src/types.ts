@@ -62,6 +62,7 @@ export type Delivery = {
   runId?: string;
   newSessionKey?: string;
   correction?: boolean;
+  replacesRevision?: number;
   at?: number;
   error?: string;
 };

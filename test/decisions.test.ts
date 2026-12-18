@@ -165,10 +165,12 @@ for (const state of ["queued", "failed", "sent", "in-prompt", "uncertain"] as co
     assert.deepEqual(undone, { ...before, revision: 6 });
     const next = await api.answer(id, 6, text);
     const done = await api.commit(id, next.pending!.opId);
+    const delivered = ["sent", "in-prompt", "uncertain"].includes(state);
     assert.deepEqual(done.delivery, {
       state: "queued",
       answerRevision: 2,
-      correction: ["sent", "in-prompt", "uncertain"].includes(state),
+      correction: delivered,
+      ...(delivered ? { replacesRevision: 1 } : {}),
     });
     assert.deepEqual(done.history, [closed.answer]);
     assert.equal(done.answer!.revision, 2);
@@ -184,6 +186,8 @@ for (const state of ["queued", "failed", "sent", "in-prompt", "uncertain"] as co
     const final = await api.commit(id, again.pending!.opId);
     assert.deepEqual(final.history, [closed.answer, done.answer]);
     assert.deepEqual(final.answer, { ...close, revision: 3, at: 1000, by: "person" });
+    assert.equal(final.delivery.correction, delivered);
+    assert.equal(final.delivery.replacesRevision, delivered ? 1 : undefined);
   });
 }
 
@@ -210,7 +214,8 @@ test("agent actions require matching session key and ID; effects bind to committ
   const updated = await api.agentUpdate(id, caller, { effects });
   assert.deepEqual(updated.effects, [{ ...effects[0], answerRevision: 1, at: 1000 }]);
   const changed = await api.commit(id, p.pending!.opId);
-  assert.equal(changed.delivery.correction, false);
+  assert.equal(changed.delivery.correction, true);
+  assert.equal(changed.delivery.replacesRevision, 1);
   const final = await api.agentUpdate(id, caller, { effects });
   assert.deepEqual(
     final.effects.map((e) => e.answerRevision),
