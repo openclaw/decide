@@ -12,6 +12,7 @@ function setup(...items: Decision[]) {
   const kicks: string[] = [];
   let subscription!: { phases: string[]; streams: string[]; payload: string; handle: (event: object) => Promise<void> };
   const api = {
+    config: {}, runContext: { setRunContext() { return true; } },
     on(name: string, hook: Hook) { hooks.set(name, hook); },
     agent: { events: { registerAgentEventSubscription(input: typeof subscription) { subscription = input; } } },
   } as unknown as OpenClawPluginApi;
@@ -20,7 +21,7 @@ function setup(...items: Decision[]) {
   } });
   const build = async (runId?: string, patch = {}) =>
     (await hooks.get("before_prompt_build")!({}, { ...caller, runId, ...patch }))?.prependContext;
-  const finish = (runId: string, phase: string) => subscription.handle({ runId, data: { phase } });
+  const finish = (runId: string, phase: string) => subscription.handle({ ...caller, runId, data: { phase, executionSettled: true } });
   return { ...store, hooks, kicks, subscription, build, finish };
 }
 
@@ -87,9 +88,13 @@ test("the asking session hears once that an answer started a new session", async
     options: [{ id: "yes", label: "Start a session", startsSession: true }, { id: "no", label: "Skip" }],
     delivery: { state: "sent", channel: "new-session", answerRevision: 1, newSessionKey: "agent:main:decide-d-8" },
   });
-  const { rows, build } = setup(started);
+  const { rows, build, finish } = setup(started);
   const prompt = (await build("r1"))!;
   assert.match(prompt, /started new sessions[\s\S]*D-8 "Question 8\?" → "Start a session"; new session: agent:main:decide-d-8/);
+  assert.equal(rows.get("D-8")!.delivery.sourceNotified, undefined);
+  assert.equal(await build("r1"), prompt);
+  assert.equal(await build("r2"), undefined);
+  await finish("r1", "end");
   assert.equal(rows.get("D-8")!.delivery.sourceNotified, true);
   assert.equal(rows.get("D-8")!.delivery.state, "sent");
   assert.equal(await build("r2"), undefined);

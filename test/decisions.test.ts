@@ -307,14 +307,14 @@ test("retirement withdraws open and pending, fails unsent answers, and leaves ot
   await add("other", { ...caller, sessionId: "new" });
   await add("else", { ...caller, sessionKey: "else" });
   const retire = () => api.retireSession(caller.sessionKey, caller.sessionId, "reset");
-  assert.equal((await retire()).length, 5);
+  assert.equal((await retire()).length, 6);
   assert.equal((await api.list({ status: ["withdrawn"] })).length, 2);
   assert.equal((await api.list({ status: ["open"] })).length, 2);
   assert.deepEqual(
     (await api.list())
       .filter((d) => d.delivery.state === "undeliverable")
       .map((d) => d.source.toolCallId),
-    ["queued", "failed", "uncertain"],
+    ["queued", "failed", "in-prompt", "uncertain"],
   );
   assert.deepEqual(await retire(), []);
 });
@@ -349,4 +349,15 @@ test("Send now orders answers by actual commit, not click time", async () => {
   clock.time += UNDO_WINDOW_MS;
   const later = await decisions.commit(a.id, first.pending!.opId);
   assert.deepEqual([later, sent].sort(commitOrder).map((d) => d.id), [b.id, a.id]);
+});
+
+test("a pending change to an already sent answer is withdrawn on reset", async () => {
+  const { decisions, add } = fixture();
+  const { id } = await add();
+  const first = await decisions.answer(id, 1, text);
+  const committed = await decisions.commit(id, first.pending!.opId);
+  const sent = await decisions.setDelivery(id, committed.revision, { state: "sent", channel: "event" });
+  await decisions.answer(id, sent.revision, close);
+  await decisions.retireSession(caller.sessionKey, caller.sessionId, "reset");
+  assert.equal((await decisions.get(id))!.status, "withdrawn");
 });

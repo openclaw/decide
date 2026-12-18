@@ -1,89 +1,74 @@
+import { isAgentLifecycleYieldedWaiting, resolveAgentRunLifecycleTerminalFacts } from "openclaw/plugin-sdk/agent-lifecycle";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
-import { DecisionConflictError, type DecisionsApi } from "./decisions-api.js";
-import { commitOrder, committed, needsEvent, startsSession, transitionBatch } from "./delivery-batch.js";
+import type { DecisionsApi } from "./decisions-api.js";
+import { needsEvent, startsSession } from "./delivery-batch.js";
 import type { DeliveryEngine } from "./delivery.js";
-import { formatAnswers, formatOpen, formatStarted } from "./format.js";
-import type { Decision } from "./types.js";
-
-async function claimStarted(decisions: DecisionsApi, rows: Decision[]): Promise<Decision[]> {
-  const started = rows.filter((d) => committed(d) && startsSession(d) && d.delivery.channel === "new-session" &&
-    d.delivery.state === "sent" && !d.delivery.awaitingSettlement && !d.delivery.sourceNotified);
-  const claimed: Decision[] = [];
-  for (const row of started.sort(commitOrder)) {
-    try {
-      claimed.push(await decisions.setDelivery(row.id, row.revision, { ...row.delivery, sourceNotified: true }));
-    } catch (error) {
-      if (!(error instanceof DecisionConflictError)) throw error;
-    }
-  }
-  return claimed;
-}
-
-async function claimPrompt(decisions: DecisionsApi, rows: Decision[], runId: string) {
-  const existing = rows.filter((d) => d.delivery.state === "in-prompt" && d.delivery.runId === runId);
-  if (existing.length) return existing.sort(commitOrder);
-  const queued = rows.filter((d) => committed(d) && !startsSession(d) &&
-    (d.delivery.state === "queued" || d.delivery.state === "uncertain") && d.delivery.channel !== "event");
-  if (!queued.length || queued.some(needsEvent)) return [];
-  const batchId = crypto.randomUUID();
-  const claimed: Decision[] = [];
-  try {
-    for (const row of queued.sort(commitOrder)) {
-      try {
-        claimed.push(await decisions.setDelivery(row.id, row.revision, {
-          state: "in-prompt", channel: "prompt", answerRevision: row.answer!.revision, batchId, runId,
-        }));
-      } catch (error) {
-        if (!(error instanceof DecisionConflictError)) throw error;
-      }
-    }
-    return claimed;
-  } catch (error) {
-    await transitionBatch(decisions, claimed, (delivery) => ({ ...delivery, state: "uncertain" }));
-    throw error;
-  }
-}
+import { buildPrompt, settleClaims } from "./prompt-claims.js";
 
 export function registerPromptHook(
   api: OpenClawPluginApi,
   { decisions, delivery }: { decisions: DecisionsApi; delivery: DeliveryEngine },
 ): void {
-  api.on("before_prompt_build", async (_event, context) => {
-    const { agentId, sessionKey, sessionId, runId } = context;
-    if (!sessionKey || !sessionId || context.hookInvocation?.cacheOnly) return;
-    const rows = (await decisions.list({ sessionKey })).filter((d) =>
-      d.source.sessionId === sessionId && (!agentId || d.source.agentId === agentId));
-    const open = rows.filter((d) => d.status === "open");
-    if (rows.some((d) => d.delivery.state === "queued" && (needsEvent(d) || startsSession(d)))) {
-      delivery.kick(sessionKey);
+  // A fallback build and its terminal publication may arrive while the first claim is being persisted.
+  const active = new Map<string, Promise<unknown>>();
+  api.lifecycle?.onDispose?.(async () => { await Promise.allSettled(active.values()); });
+  async function serialize<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const job = (active.get(key) ?? Promise.resolve()).then(work, work);
+    active.set(key, job);
+    try {
+      return await job;
+    } finally {
+      if (active.get(key) === job) active.delete(key);
     }
-    const answers = runId ? await claimPrompt(decisions, rows, runId) : [];
-    const started = runId ? await claimStarted(decisions, rows) : [];
-    const parts = [];
-    if (open.length) parts.push(formatOpen(open));
-    if (answers.length) parts.push(formatAnswers(answers));
-    if (started.length) parts.push(formatStarted(started));
-    if (parts.length) return { prependContext: parts.join("\n\n") };
+  }
+
+  api.on("before_prompt_build", async (_event, context) => {
+    const { agentId, sessionKey, sessionId, runId, hookInvocation } = context;
+    if (!sessionKey || !sessionId || hookInvocation?.cacheOnly) return;
+    const assertActive = () => hookInvocation?.assertActive();
+    return serialize(sessionKey, async () => {
+      assertActive();
+      const rows = (await decisions.list({ sessionKey })).filter((d) =>
+        d.source.sessionId === sessionId && (!agentId || d.source.agentId === agentId));
+      assertActive();
+      if (rows.some((d) => d.delivery.state === "queued" && (needsEvent(d) || startsSession(d)))) {
+        delivery.kick(sessionKey);
+      }
+      const result = await buildPrompt(api, decisions, rows, runId, assertActive);
+      try {
+        assertActive();
+      } catch (error) {
+        if (result.claimed) await settleClaims(decisions, result.claimed, false);
+        throw error;
+      }
+      if (result.context) return { prependContext: result.context };
+    });
   });
 
   api.agent.events.registerAgentEventSubscription({
     id: "decide-prompt-settlement",
     streams: ["lifecycle"], phases: ["end", "error"], payload: "metadata",
-    async handle({ runId, sessionKey, data }) {
-      if (!runId || (data.phase !== "end" && data.phase !== "error")) return;
-      const batch = (await decisions.list({ sessionKey })).filter((d) =>
-        d.delivery.state === "in-prompt" && d.delivery.runId === runId);
-      await transitionBatch(decisions, batch, (delivery) => ({
-        ...delivery, state: data.phase === "end" ? "sent" : "uncertain", at: Date.now(),
-      }));
+    async handle({ runId, sessionKey, sessionId, agentId, data }) {
+      const phase = data.phase;
+      if (!runId || !sessionKey || data.executionSettled !== true || (phase !== "end" && phase !== "error") ||
+          isAgentLifecycleYieldedWaiting(data)) return;
+      const outcome = resolveAgentRunLifecycleTerminalFacts({ phase, data });
+      await serialize(sessionKey, async () => {
+        const batch = (await decisions.list({ sessionKey })).filter((d) =>
+          d.promptClaim?.runId === runId && (!sessionId || d.source.sessionId === sessionId) &&
+          (!agentId || d.source.agentId === agentId));
+        await settleClaims(decisions, batch, outcome.reason === "completed");
+      });
     },
   });
 
   api.on("session_end", async (event, context) => {
     const key = event.sessionKey ?? context.sessionKey;
-    if (key && (event.reason === "deleted" || event.reason === "reset" || event.reason === "new")) {
+    const successor = (event.nextSessionId && event.nextSessionId !== event.sessionId) ||
+      (event.nextSessionKey && event.nextSessionKey !== key);
+    if (key && (successor || ["deleted", "reset", "new", "idle", "daily"].includes(event.reason ?? ""))) {
       delivery.cancelSession(key, event.sessionId);
-      await decisions.retireSession(key, event.sessionId, "The source session was reset or deleted.");
+      await serialize(key, () => decisions.retireSession(key, event.sessionId, "The source session ended or was replaced."));
     }
   });
 }

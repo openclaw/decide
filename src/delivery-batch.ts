@@ -17,6 +17,25 @@ export function needsEvent(d: Decision): boolean {
   return d.blocking || !!d.delivery.correction || d.delivery.channel === "event";
 }
 
+/** Recheck ownership on the current row, including after an unrelated concurrent edit. */
+export async function updateDelivery(
+  decisions: DecisionsApi, id: string, update: (row: Decision) => Delivery | undefined,
+  clearClaim = false,
+) {
+  async function apply() {
+    const row = await decisions.get(id);
+    if (!row || row.status === "withdrawn") return;
+    const delivery = update(row);
+    if (delivery) await decisions.setDelivery(id, row.revision, delivery, clearClaim ? null : undefined);
+  }
+  try {
+    await apply();
+  } catch (error) {
+    if (!(error instanceof DecisionConflictError)) throw error;
+    await apply();
+  }
+}
+
 /** A late receipt cannot settle a replacement answer or a different attempt. */
 export async function transitionBatch(
   decisions: DecisionsApi,
@@ -24,18 +43,10 @@ export async function transitionBatch(
   update: (delivery: Delivery) => Delivery,
 ): Promise<void> {
   for (const original of batch) {
-    const current = await decisions.get(original.id);
-    if (!current || current.delivery.batchId !== original.delivery.batchId ||
-        current.answer?.revision !== original.answer?.revision || current.delivery.state === "undeliverable" ||
-        (original.delivery.state === "in-prompt" && current.delivery.state !== "in-prompt")) continue;
-    try {
-      await decisions.setDelivery(current.id, current.revision, update(current.delivery));
-    } catch (error) {
-      if (!(error instanceof DecisionConflictError)) throw error;
-      const latest = await decisions.get(current.id);
-      if (latest && latest.delivery.batchId === current.delivery.batchId && latest.delivery.state === current.delivery.state) {
-        await decisions.setDelivery(latest.id, latest.revision, update(latest.delivery));
-      }
-    }
+    await updateDelivery(decisions, original.id, (current) => {
+      if (current.delivery.batchId !== original.delivery.batchId || current.answer?.revision !== original.answer?.revision ||
+          current.delivery.state === "undeliverable") return;
+      return update(current.delivery);
+    });
   }
 }

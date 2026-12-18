@@ -55,6 +55,14 @@ export type DeliveryState =
   | "undeliverable"
   | "not-needed";
 
+export type PromptClaim = {
+  answerRevision: number;
+  runId: string;
+  batchId: string;
+  expiresAt: number;
+  context?: string;
+};
+
 export type Delivery = {
   state: DeliveryState;
   channel?: "prompt" | "event" | "new-session";
@@ -69,6 +77,7 @@ export type Delivery = {
   admitted?: boolean;
   awaitingSettlement?: boolean;
   sourceNotified?: boolean;
+  sourceRetired?: boolean;
   at?: number;
   error?: string;
 };
@@ -95,6 +104,7 @@ export type Decision = {
   pending?: PendingAnswer;
   history: Answer[];
   delivery: Delivery;
+  promptClaim?: PromptClaim;
   effects: Effect[];
   withdrawnReason?: string;
   withdrawnAt?: number;

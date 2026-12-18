@@ -195,8 +195,8 @@ export function createDecisionsWithStore(
       }
       return retired;
     },
-    setDelivery: (id, revision, delivery) =>
-      mutate(id, (d) => lifecycle.setDelivery(d, delivery), revision),
+    setDelivery: (id, revision, delivery, claim) =>
+      mutate(id, (d) => lifecycle.setDelivery(d, delivery, claim), revision),
     onChange(listener) {
       listeners.add(listener);
       return () => {

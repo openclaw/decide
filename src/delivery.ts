@@ -3,6 +3,8 @@ import { DecisionConflictError, type DecisionsApi } from "./decisions-api.js";
 import { commitOrder, committed, needsEvent, startsSession, transitionBatch } from "./delivery-batch.js";
 import type { DispatchRecord } from "./dispatch-record.js";
 import { formatAnswers, formatNewSession } from "./format.js";
+import { needsRetirement } from "./lifecycle.js";
+import { expired, settleClaims } from "./prompt-claims.js";
 import type { Decision, DecisionSource, Delivery } from "./types.js";
 
 export type DeliveryEngine = {
@@ -81,6 +83,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
   const running = new Map<string, DispatchRun>();
   const recovering = new Set<string>();
   const retries = new Set<string>();
+  const expiry = new Map<string, () => void>();
   let scheduler: Scheduler | undefined;
   let unsubscribe: (() => void) | undefined;
 
@@ -187,12 +190,20 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
 
   async function drain(sessionKey: string, run: DispatchRun, signal: AbortSignal) {
     if (recovering.has(sessionKey)) {
-      const checked = new Set<string>();
+      const checked = new Map<string, boolean>();
       for (const row of await decisions.list({ sessionKey })) {
         signal.throwIfAborted();
-        if (checked.has(row.source.sessionId)) continue;
-        checked.add(row.source.sessionId);
-        await matchesSource(row.source);
+        if (!needsRetirement(row)) continue;
+        const id = row.source.sessionId;
+        if (!checked.has(id)) checked.set(id, await matchesSource(row.source));
+        if (!checked.get(id)) continue;
+        const claim = row.promptClaim;
+        if (claim && scheduler) {
+          if (expired(api, claim, scheduler.now())) await settleClaims(decisions, [row], false);
+          else trackClaim(row);
+        } else if (row.delivery.state === "in-prompt" && !claim) {
+          await transitionBatch(decisions, [row], (d) => ({ ...d, state: "uncertain" }));
+        }
       }
       recovering.delete(sessionKey);
     }
@@ -203,6 +214,20 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       run.sessionId = batch[0].source.sessionId;
       await dispatch(batch, signal);
     }
+  }
+
+  function trackClaim(row: Decision) {
+    const owner = scheduler;
+    const claim = row.promptClaim;
+    if (!owner || owner.signal.aborted || !claim || claim.expiresAt <= owner.now() || expiry.has(claim.batchId)) return;
+    const key = row.source.sessionKey;
+    const { batchId } = claim;
+    const { cancel } = owner.schedule({ id: `claim:${batchId}`, atMs: claim.expiresAt, run() {
+      expiry.delete(batchId);
+      recovering.add(key);
+      kick(key);
+    } });
+    expiry.set(batchId, cancel);
   }
 
   function schedule(sessionKey: string, delayMs: number) {
@@ -244,6 +269,11 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       if (unsubscribe) return;
       scheduler = ctx.scheduler;
       unsubscribe = decisions.onChange(({ decision, previous }) => {
+        if (decision.promptClaim && !previous?.promptClaim) trackClaim(decision);
+        if (previous?.promptClaim?.context && !decision.promptClaim) {
+          expiry.get(previous.promptClaim.batchId)?.();
+          expiry.delete(previous.promptClaim.batchId);
+        }
         if (unfinished(decision) && decision.delivery.state === "queued" &&
             (previous?.delivery.state !== "queued" || previous.status === "pending" || previous.answer?.revision !== decision.answer?.revision)) {
           kick(decision.source.sessionKey);
@@ -251,7 +281,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       });
       for (const row of await decisions.list()) {
         if (scheduler !== ctx.scheduler) return;
-        if (row.status === "open" || row.status === "pending" || unfinished(row) || row.delivery.state === "in-prompt") {
+        if (needsRetirement(row)) {
           recovering.add(row.source.sessionKey);
         }
       }
@@ -264,6 +294,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       await ctx.scheduler.stop();
       recovering.clear();
       retries.clear();
+      expiry.clear();
     },
   };
 

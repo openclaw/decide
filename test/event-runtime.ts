@@ -25,8 +25,13 @@ export function events() {
     accept: () => void; refuse: () => void;
     settle: (status?: Outcome["status"]) => void;
   }> = [];
-  const host = { active: false, capture: async () => {}, cancelOnAbort: true };
+  const contexts = new Map<string, string>();
+  const host = { capture: async () => {}, cancelOnAbort: true };
   const api = {
+    runContext: {
+      getRunContext({ runId }: { runId: string }) { return contexts.get(runId); },
+      setRunContext({ runId, value }: { runId: string; value: string }) { contexts.set(runId, value); return true; },
+    },
     config: {}, logger: { warn() {} },
     runtime: {
       agent: { session: {
@@ -99,5 +104,5 @@ export function events() {
   }
   const restart = () => start(createDecisionsWithStore(f.store, { now: f.now }));
   const get = async (id: string) => (await f.decisions.get(id))!;
-  return { ...f, get, start, restart, answer, sessions, calls, host, target, api };
+  return { ...f, get, start, restart, answer, sessions, calls, host, target, api, contexts };
 }

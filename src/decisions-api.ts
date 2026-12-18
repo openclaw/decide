@@ -7,6 +7,7 @@ import type {
   DecisionId,
   DecisionStatus,
   Delivery,
+  PromptClaim,
 } from "./types.js";
 
 export class DecisionConflictError extends Error {
@@ -76,7 +77,7 @@ export interface DecisionsApi {
   retireSession(sessionKey: string, sessionId: string, reason: string): Promise<Decision[]>;
 
   /** Delivery bookkeeping, guarded by revision. */
-  setDelivery(id: DecisionId, expectedRevision: number, delivery: Delivery): Promise<Decision>;
+  setDelivery(id: DecisionId, expectedRevision: number, delivery: Delivery, claim?: PromptClaim | null): Promise<Decision>;
 
   onChange(listener: (change: DecisionChange) => void): () => void;
 }

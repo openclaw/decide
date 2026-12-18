@@ -9,6 +9,7 @@ import {
   type CreateDecisionInput,
   type Decision,
   type Delivery,
+  type PromptClaim,
 } from "./types.js";
 
 function required(value: string, name: string): string {
@@ -172,7 +173,7 @@ export function agentResolve(
 
 function withdraw(d: Decision, reason: string, now: number): Decision {
   if (d.status !== "open" && d.status !== "pending") throw new DecisionConflictError(d.id);
-  const { pending, ...rest } = d;
+  const { pending, promptClaim, ...rest } = d;
   return {
     ...rest,
     status: "withdrawn",
@@ -212,21 +213,27 @@ export function agentUpdate(
 }
 
 export function needsRetirement(d: Decision): boolean {
-  return (
-    d.status === "open" ||
-    d.status === "pending" ||
-    ((d.status === "answered" || d.status === "closed") &&
-      ["queued", "failed", "uncertain"].includes(d.delivery.state))
-  );
+  if (d.status === "open" || d.status === "pending") return true;
+  if (d.status === "withdrawn") return false;
+  const delivery = d.delivery;
+  return !!d.promptClaim || ["queued", "failed", "uncertain", "in-prompt"].includes(delivery.state) ||
+    !!delivery.awaitingSettlement || (delivery.channel === "new-session" && delivery.state === "sent" &&
+      !delivery.sourceNotified && !delivery.sourceRetired);
 }
 
 export function retire(d: Decision, reason: string, now: number): Decision | undefined {
   if (!needsRetirement(d)) return;
-  if (d.status === "open" || d.status === "pending") return withdraw(d, reason, now);
-  return { ...d, delivery: { ...d.delivery, state: "undeliverable", error: reason, at: now } };
+  const { promptClaim, ...row } = d;
+  const { awaitingSettlement, preparing, ...delivery } = d.delivery;
+  if (d.status === "open" || d.status === "pending") return withdraw({ ...d, delivery }, reason, now);
+  if (delivery.state === "sent" && !awaitingSettlement && delivery.channel !== "new-session") return row;
+  if (delivery.channel === "new-session" && delivery.state === "sent" && !awaitingSettlement) {
+    return { ...row, delivery: { ...delivery, sourceRetired: true } };
+  }
+  return { ...row, delivery: { ...delivery, state: "undeliverable", error: reason, at: now } };
 }
 
-export function setDelivery(d: Decision, delivery: Delivery): Decision {
+export function setDelivery(d: Decision, delivery: Delivery, claim?: PromptClaim | null): Decision {
   if (
     !d.answer ||
     d.status === "withdrawn" ||
@@ -234,5 +241,5 @@ export function setDelivery(d: Decision, delivery: Delivery): Decision {
   ) {
     throw new DecisionConflictError(d.id);
   }
-  return { ...d, delivery };
+  return { ...d, delivery, promptClaim: claim === undefined ? d.promptClaim : claim ?? undefined };
 }

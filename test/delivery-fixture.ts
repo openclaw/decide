@@ -34,10 +34,10 @@ export function fakeDecisions(...items: Decision[]) {
         && (!filter?.status || filter.status.includes(d.status)));
     },
     async get(id) { return rows.get(id); },
-    async setDelivery(id, revision, delivery) {
+    async setDelivery(id, revision, delivery, claim) {
       const row = rows.get(id);
       if (!row || row.revision !== revision) throw new DecisionConflictError(id);
-      return put({ ...row, revision: revision + 1, delivery });
+      return put({ ...row, revision: revision + 1, delivery, promptClaim: claim === undefined ? row.promptClaim : claim ?? undefined });
     },
     async retireSession(sessionKey, sessionId, reason) {
       const rows = (await this.list({ sessionKey })).filter((d) => d.source.sessionId === sessionId);
