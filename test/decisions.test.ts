@@ -20,7 +20,7 @@ test("runtime state opens on first use only, with durable namespace policies", a
   const { store } = fixture();
   const opened: unknown[] = [];
   const api = {
-    registrationMode: "tool-discovery",
+    registrationMode: "cli-metadata",
     runtime: {
       state: {
         openKeyedStoreV2(options: { namespace: string }) {
@@ -32,9 +32,13 @@ test("runtime state opens on first use only, with durable namespace policies", a
   } as unknown as OpenClawPluginApi;
   const discovery = createDecisions(api);
   await assert.rejects(discovery.list(), /runtime registration/);
+  const tools = createDecisions({ ...api, registrationMode: "tool-discovery" });
   const live = createDecisions({ ...api, registrationMode: "full" });
   assert.deepEqual(opened, []);
-  await live.create(input);
+  await tools.create(input);
+  assert.equal(opened.length, 2);
+  opened.length = 0;
+  assert.equal((await live.create(input)).deduped, true);
   await live.list();
   assert.deepEqual(opened, [
     { namespace: "decisions", maxEntries: 2000, overflowPolicy: "reject-new" },

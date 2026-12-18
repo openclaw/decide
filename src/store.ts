@@ -1,6 +1,5 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
-import { DECISION_STORE_CAPACITY } from "./types.js";
-import type { Decision } from "./types.js";
+import { DECISION_STORE_CAPACITY, type Decision } from "./types.js";
 
 export type KeyedStore<T> = {
   lookup(key: string): Promise<T | undefined>;
@@ -19,7 +18,9 @@ export type DecisionStore = { decisions: KeyedStore<Decision>; catalog: KeyedSto
 export function runtimeStore(api: OpenClawPluginApi): DecisionStore {
   let opened: DecisionStore | undefined;
   function open() {
-    if (api.registrationMode !== "full") throw new Error("Decide requires runtime registration");
+    if (api.registrationMode !== "full" && api.registrationMode !== "tool-discovery") {
+      throw new Error("Decide requires runtime registration");
+    }
     return (opened ??= {
       decisions: api.runtime.state.openKeyedStoreV2<Decision>({
         namespace: "decisions",
