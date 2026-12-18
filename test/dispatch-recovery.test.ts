@@ -35,14 +35,14 @@ test("restart replays originals before a later correction batched with an older 
   assert.match(correction.text, /D-1 .*started a new session.*\n- D-2 changed:/);
   correction.accept();
   await flush();
+  const records = await f.decisions.dispatches.list(caller.sessionKey);
+  assert.deepEqual(records.map((r) => r.admissionSequence), [2, 3], "notice reuses launch slot, not its sequence");
+  assert.deepEqual(records.map((r) => r.idempotencyKey), [original, correction].map((call) => identity(call).key));
   await service.stop();
 
   const next = await f.restart();
   await next.fire();
   assert.deepEqual(f.calls.slice(3).map(identity), [original, correction].map(identity));
-  const records = await f.decisions.dispatches.list(caller.sessionKey);
-  assert.deepEqual(records.map((r) => r.admissionSequence), [2, 3], "notice reuses launch slot, not its sequence");
-  assert.deepEqual(records.map((r) => r.idempotencyKey), [original, correction].map((call) => identity(call).key));
   await next.stop();
 });
 
@@ -139,7 +139,7 @@ test("a reset retires journal-only work without sending to a replacement session
   const next = await f.restart();
   await next.fire();
   assert.equal(f.calls.length, 2);
-  assert.equal((await f.decisions.dispatches.pendingSessions()).size, 0);
+  assert.equal((await f.store.dispatches.entries()).length, 0);
   assert.equal((await f.get(id)).delivery.state, "sent");
   await next.stop();
 });
@@ -158,6 +158,96 @@ test("interrupted journal release after a sent row requires cleanup, not another
   const next = await f.restart();
   await next.fire();
   assert.equal(f.calls.length, 1);
-  assert.equal((await f.decisions.dispatches.pendingSessions()).size, 0);
+  assert.equal((await f.store.dispatches.entries()).length, 0);
   await next.stop();
+});
+
+for (const restart of [false, true]) {
+  test(`settling two overlapping revisions frees global journal capacity for another session${restart ? " after restart" : ""}`, async () => {
+    const f = events(2);
+    let service = await f.start();
+    const { id } = await f.answer("original");
+    await service.fire();
+    f.calls[0].accept();
+    await flush();
+    await correct(f, id);
+    await service.fire();
+    assert.equal((await f.store.dispatches.entries()).length, 2);
+    f.calls[1].accept();
+    f.calls[1].settle();
+    f.calls[0].settle();
+    await flush();
+    if (restart) await service.stop();
+    const other = { ...caller, sessionKey: "agent:main:other", sessionId: "other" };
+    f.sessions.set(other.sessionKey, other.sessionId);
+    const row = await f.add("another session", other);
+    const change = await f.decisions.answer(row.id, row.revision, { kind: "close" });
+    await f.decisions.commit(row.id, change.pending!.opId);
+    if (restart) service = await f.restart();
+    await service.fire();
+    assert.equal(f.calls.length, 3, f.warnings.join("; "));
+    assert.equal(f.calls[2].options.sessionKey, other.sessionKey);
+    f.calls[2].accept();
+    f.calls[2].settle();
+    await flush();
+    assert.equal((await f.get(row.id)).delivery.state, "sent");
+    assert.equal((await f.store.dispatches.entries()).length, 0);
+    await service.stop();
+  });
+}
+
+test("startup seeds the independent sequence before reclaiming the highest retained slot", async () => {
+  const f = events(2);
+  const service = await f.start();
+  const { id } = await f.answer("original");
+  await service.fire();
+  f.calls[0].accept();
+  await flush();
+  await correct(f, id);
+  await service.fire();
+  const latest = (await f.store.dispatches.entries()).find(({ value }) => value.admissionSequence === 2)!;
+  f.calls[1].accept();
+  f.calls[1].settle();
+  await flush();
+  await service.stop();
+
+  // Simulate a full pre-reclamation journal: one live original, one retained
+  // terminal correction, no separate high-water mark yet.
+  const { pendingSource, ...terminal } = latest.value;
+  const slot = await f.store.dispatches.observe(latest.key);
+  await f.store.dispatches.compareAndApply(latest.key, slot.comparison,
+    { operation: "update", action: "set", value: terminal });
+  const sequence = await f.store.sequence.observe("admission");
+  await f.store.sequence.compareAndApply("admission", sequence.comparison, { operation: "delete", action: "delete" });
+  assert.equal((await f.store.dispatches.entries()).length, 2);
+  await f.answer("later");
+  const next = await f.restart();
+  const [original] = await f.store.dispatches.entries();
+  assert.equal(original.value.idempotencyKey, f.calls[0].options.idempotencyKey);
+  assert.equal((await f.store.dispatches.entries()).length, 1);
+  assert.equal(await f.store.sequence.lookup("admission"), 2);
+  await next.fire();
+  assert.deepEqual(identity(f.calls[2]), identity(f.calls[0]));
+  assert.match(f.calls[3].text, /Question later/);
+  const [later] = await f.decisions.dispatches.list(caller.sessionKey);
+  assert.equal(later.admissionSequence, 3);
+  await next.stop();
+});
+
+test("retirement immediately reclaims only the matching physical session's journal slots", async () => {
+  const f = events(2);
+  const service = await f.start();
+  await f.answer("original");
+  await service.fire();
+  f.calls[0].accept();
+  await flush();
+  await correct(f, "D-1");
+  await service.fire();
+  await f.decisions.retireSession(caller.sessionKey, "unrelated", "reset");
+  assert.equal((await f.store.dispatches.entries()).length, 2);
+  service.engine.cancelSession(caller.sessionKey, caller.sessionId);
+  await f.decisions.retireSession(caller.sessionKey, caller.sessionId, "reset");
+  assert.equal((await f.store.dispatches.entries()).length, 0);
+  assert.deepEqual(await f.store.sequence.entries(), [{ key: "admission", value: 2 }]);
+  await service.stop();
 });

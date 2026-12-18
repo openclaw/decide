@@ -44,24 +44,48 @@ export function dispatchJournal(store: DecisionStore) {
     return record?.batchId === dispatchDelivery(row).batchId ? record : undefined;
   }
 
-  async function pendingSessions() {
+  // A single durable high-water mark orders every source without retaining
+  // counters for retired sessions. Only allocation is serialized, never delivery.
+  let allocating = Promise.resolve();
+  function advance(floor?: number) {
+    const work = allocating.then(async () => {
+      const { value = 0, comparison } = await store.sequence.observe("admission");
+      if (floor !== undefined && value >= floor) return value;
+      const next = floor ?? value + 1;
+      const result = await store.sequence.compareAndApply("admission", comparison,
+        { operation: "update", action: "set", value: next });
+      if (result.status !== "applied") throw new Error("Dispatch sequence changed during allocation");
+      return next;
+    });
+    allocating = work.then(() => {}, () => {});
+    return work;
+  }
+
+  // A delayed completion or startup sweep cannot delete a newer occupant.
+  async function release(key: string, batchId: string) {
+    const current = await store.dispatches.observe(key);
+    if (current.value?.batchId !== batchId) return;
+    const result = await store.dispatches.compareAndApply(key, current.comparison,
+      { operation: "delete", action: "delete" });
+    if (result.status === "conflict") throw new Error("Dispatch changed during settlement");
+  }
+
+  async function recover() {
+    const entries = await store.dispatches.entries();
+    const high = entries.reduce((max, { value }) => Math.max(max, value.admissionSequence ?? 0), 0);
+    // Persist the old high-water mark before reclaiming any retained terminal slots.
+    if (high) await advance(high);
     const keys = new Set<string>();
-    for (const { value } of await store.dispatches.entries()) {
+    for (const { key, value } of entries) {
       if (value.pendingSource) keys.add(value.pendingSource.sessionKey);
+      else if (value.journalSlot !== undefined) await release(key, value.batchId);
     }
     return keys;
   }
 
-  // Never let a late completion release a different batch that reused this slot.
   async function finish(record: DispatchRecord) {
     if (!record.pendingSource) return;
-    const key = slot(record.pendingSource.sessionKey, record.journalSlot);
-    const current = await store.dispatches.observe(key);
-    if (!current.value?.pendingSource || current.value.batchId !== record.batchId) return;
-    const { pendingSource, ...settled } = current.value;
-    const result = await store.dispatches.compareAndApply(key, current.comparison,
-      { operation: "update", action: "set", value: settled });
-    if (result.status === "conflict") throw new Error("Dispatch changed during settlement");
+    await release(slot(record.pendingSource.sessionKey, record.journalSlot), record.batchId);
   }
 
   // The write is the admission boundary. A change (even change + undo) during
@@ -80,5 +104,5 @@ export function dispatchJournal(store: DecisionStore) {
       { operation: "update", action: "set", value: record }, { conditions });
     return result.status === "applied";
   }
-  return { list, read, admit, finish, pendingSessions };
+  return { list, read, admit, finish, recover, nextSequence: () => advance() };
 }

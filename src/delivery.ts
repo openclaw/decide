@@ -179,7 +179,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
   }
 
   async function dispatch(
-    { rows: batch, saved }: Batch, journal: DispatchRecord[], journalSlot: number, run: DispatchRun, signal: AbortSignal,
+    { rows: batch, saved }: Batch, journalSlot: number, run: DispatchRun, signal: AbortSignal,
   ) {
     const first = batch[0];
     if (!saved && frozenId(first)) {
@@ -189,9 +189,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       });
       return;
     }
-    // The single source drain assigns the sequence at admission. Reusing a slot
-    // always writes a higher sequence, preserving the high-water mark on restart.
-    const record = saved ?? freeze(batch, (journal.at(-1)?.admissionSequence ?? 0) + 1, journalSlot);
+    const record = saved ?? freeze(batch, await decisions.dispatches.nextSequence(), journalSlot);
     const source = record.pendingSource ?? first.source;
     const frozen = saved ? batch : await prepare(batch, record, signal);
     if (!saved && !frozen.length) return;
@@ -352,7 +350,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         }
       }
       run.sessionId = (batch.saved?.pendingSource ?? first.source).sessionId;
-      await dispatch(batch, journal, freeSlot(rows, journal), run, signal);
+      await dispatch(batch, freeSlot(rows, journal), run, signal);
     }
   }
 
@@ -407,6 +405,8 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     async start(ctx) {
       if (unsubscribe) return;
       scheduler = ctx.scheduler;
+      const pending = await decisions.dispatches.recover();
+      if (scheduler !== ctx.scheduler) return;
       unsubscribe = decisions.onChange(({ decision, previous }) => {
         if (previous?.promptClaim?.context && !decision.promptClaim) {
           expiry.get(previous.promptClaim.batchId)?.();
@@ -418,10 +418,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         if ((previous?.status === "pending" && decision.status !== "pending") ||
             (previous?.promptClaim && !decision.promptClaim && unfinished(decision))) kick(key);
       });
-      for (const key of await decisions.dispatches.pendingSessions()) {
-        if (scheduler !== ctx.scheduler) return;
-        recovering.add(key);
-      }
+      for (const key of pending) recovering.add(key);
       for (const row of await decisions.list()) {
         if (scheduler !== ctx.scheduler) return;
         if (needsRetirement(row)) {

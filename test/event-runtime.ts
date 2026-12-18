@@ -15,8 +15,8 @@ function deferred<T>() {
   return { resolve, promise };
 }
 
-export function events() {
-  const f = fixture();
+export function events(capacity?: number) {
+  const f = fixture(capacity);
   const sessions = new Map([[caller.sessionKey, caller.sessionId]]);
   const recorded = new Set<string>();
   const pending = new Set<string>();

@@ -251,6 +251,7 @@ test("the journal checks the entire batch atomically even when a member changes 
   let invalidated = "";
   f.store.dispatches.compareAndApply = async (...args) => {
     f.store.dispatches.compareAndApply = admit;
+    assert.equal(args[2].action, "set");
     invalidated = args[2].value.idempotencyKey;
     const row = await f.get("D-2");
     const pending = await f.decisions.answer(row.id, row.revision, { kind: "close" });
@@ -273,6 +274,7 @@ for (const persisted of [false, true]) {
     const admit = f.store.dispatches.compareAndApply;
     let prepared = "";
     f.store.dispatches.compareAndApply = async (...args) => {
+      assert.equal(args[2].action, "set");
       prepared = args[2].value.idempotencyKey;
       if (persisted) await admit(...args);
       throw new Error("interrupted");
@@ -352,7 +354,7 @@ test("several admitted batches and an unaccepted one retain distinct frozen keys
   assert.equal((await f.get("D-3")).delivery.state, "sent");
   await f.answer("another");
   await next.fire();
-  assert.equal((await f.store.dispatches.entries()).length, 3, "settled slots are reused");
+  assert.equal((await f.store.dispatches.entries()).length, 1, "only the new batch occupies a slot");
   await next.stop();
 });
 
