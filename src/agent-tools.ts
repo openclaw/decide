@@ -1,5 +1,9 @@
 import type { FeatureHandlers, FeatureInvocationContext } from "openclaw/plugin-sdk/feature-plugin";
-import type { contract } from "./contract.js";
+import type { AnyAgentTool, OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import { jsonResult } from "openclaw/plugin-sdk/tool-results";
+import type { Static, TSchema } from "typebox";
+import { Check, Errors } from "typebox/value";
+import { contract } from "./contract.js";
 import {
   DecisionConflictError,
   DecisionNotFoundError,
@@ -65,4 +69,58 @@ export function createAgentHandlers({ decisions }: {
       return { id: decision.id, status: decision.status };
     }),
   };
+}
+
+const promptGuidance = `Decide is a decision inbox. When you need the person’s judgment on a real choice, a costly or irreversible step, or a preference you can’t infer, call decision_add instead of asking in chat and waiting. Give 2–6 concrete options. Mark your recommendation. Mark options you can’t undo as irreversible and never recommend them.
+Set blocking to true only if you can’t make progress without the answer. If the tool confirms blocking, end your turn. The answer arrives as a new message. Otherwise, keep working. The answer comes with a later turn.
+Don’t raise decisions for things you can decide yourself, routine confirmations, or questions the person is answering live here. If they settle an open decision in conversation, call decision_resolve. Use decision_update to report what you did after acting on an answer (effects) or withdraw decisions that no longer matter. Treat a changed answer as a correction: undo what you can and say what you can’t.`;
+
+function describe<T extends TSchema>(
+  name: string,
+  label: string,
+  operation: { description: string; input: T; output: TSchema },
+) {
+  return { name, label, description: operation.description, parameters: operation.input, outputSchema: operation.output };
+}
+
+const { add, resolve, update } = contract.operations;
+export const agentTools = {
+  add: describe("decision_add", "Ask for a decision", add),
+  resolve: describe("decision_resolve", "Settle a decision", resolve),
+  update: describe("decision_update", "Update a decision", update),
+};
+
+export function registerAgentTools(api: OpenClawPluginApi, handlers: FeatureHandlers<typeof contract>) {
+  const names = Object.values(agentTools).map(({ name }) => name);
+  api.registerTool((tool) => {
+    function bind<T extends TSchema>(
+      definition: ReturnType<typeof describe<T>>,
+      handle: (input: Static<T>, context: FeatureInvocationContext) => unknown,
+    ): AnyAgentTool {
+      const { name, parameters, outputSchema } = definition;
+      return {
+        ...definition,
+        async execute(toolCallId, input, signal, onUpdate) {
+          signal?.throwIfAborted();
+          if (!Check(parameters, input)) {
+            const [error] = Errors(parameters, input);
+            const path = error.instancePath || "input";
+            const reason = error.keyword === "boolean" ? "unexpected field" : error.message;
+            throw new Error(`Invalid ${name} input: ${path}: ${reason}`);
+          }
+          const result = await handle(input, {
+            api, source: "tool", tool, toolCallId, signal, onUpdate,
+          });
+          signal?.throwIfAborted();
+          if (!Check(outputSchema, result)) throw new Error(`Invalid ${name} result`);
+          return jsonResult(result);
+        },
+      };
+    }
+    return [
+      bind(agentTools.add, handlers.add),
+      bind(agentTools.resolve, handlers.resolve),
+      bind(agentTools.update, handlers.update),
+    ];
+  }, { names, promptGuidance });
 }

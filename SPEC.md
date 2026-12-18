@@ -138,7 +138,7 @@ Storage: `api.runtime.state.openKeyedStoreV2` with `overflowPolicy: "reject-new"
 
 ## 6. Agent tools
 
-Feature-contract operations with a `tool` declaration. Every handler rejects any invocation whose `source` is not `"tool"`, and takes session identity only from the tool context of the admitted turn. It never re-resolves roles or permissions mid-turn.
+One named `api.registerTool` factory exposes the three operations using their feature-contract schemas. Every handler rejects any invocation whose `source` is not `"tool"`, and takes session identity only from the tool context of the admitted turn. It never re-resolves roles or permissions mid-turn.
 
 `decision_add`: `title`, `context`, `options` (2–6, at most one recommended, recommended never irreversible), `blocking`, optional `urgency`.
 - Deduplicated by `toolCallId`: a retried call returns the existing decision.
@@ -151,7 +151,7 @@ Feature-contract operations with a `tool` declaration. Every handler rejects any
 
 ### 6.1 System guidance
 
-When Decide is enabled, every turn where `decision_add` is available to the agent gets a short, stable `appendSystemContext` block explaining how to use Decide: when to raise a decision (a real choice, an irreversible or costly step, a preference the agent can't infer) instead of asking in chat; options with a recommendation and irreversible options marked; blocking only when the agent can't proceed, then end the turn; settle decisions answered in conversation with `decision_resolve`; report effects and withdraw stale decisions with `decision_update`; treat changed answers as corrections. The text is identical every turn so it stays prompt-cache friendly, and it is omitted when the tool is not routable for that turn.
+OpenClaw adds the factory’s `promptGuidance` to the system prompt when at least one of the three tools is callable, including through Tool Search. The guidance explains how to use Decide: when to raise a decision (a real choice, an irreversible or costly step, a preference the agent can't infer) instead of asking in chat; options with a recommendation and irreversible options marked; blocking only when the agent can't proceed, then end the turn; settle decisions answered in conversation with `decision_resolve`; report effects and withdraw stale decisions with `decision_update`; treat changed answers as corrections. The text is identical every turn so it stays prompt-cache friendly. OpenClaw omits it when none of the tools is callable.
 
 ## 7. Lifecycle
 

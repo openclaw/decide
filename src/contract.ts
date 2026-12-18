@@ -36,7 +36,6 @@ export const contract = defineFeatureContract({
         deduped: Type.Boolean(),
         note: Type.Optional(Type.String()),
       }),
-      tool: { name: "decision_add", label: "Ask for a decision" },
     },
     resolve: {
       kind: "action",
@@ -50,7 +49,6 @@ export const contract = defineFeatureContract({
         { additionalProperties: false },
       ),
       output: Type.Object({ id: Type.String(), status: Type.String() }),
-      tool: { name: "decision_resolve", label: "Settle a decision" },
     },
     update: {
       kind: "action",
@@ -76,7 +74,6 @@ export const contract = defineFeatureContract({
         { additionalProperties: false },
       ),
       output: Type.Object({ id: Type.String(), status: Type.String() }),
-      tool: { name: "decision_update", label: "Update a decision" },
     },
   },
   events: {
