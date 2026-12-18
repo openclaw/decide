@@ -242,3 +242,51 @@ test("repeated corrections reference only the answer settled in conversation and
   assert.equal((await decisions.get(first.id))!.delivery.replacesRevision, 1);
   await service.stop();
 });
+
+test("the journal checks the entire batch atomically even when a member changes during the write", async () => {
+  const f = events();
+  await f.answer("A");
+  await f.answer("B", "passive");
+  const admit = f.store.dispatches.compareAndApply;
+  let invalidated = "";
+  f.store.dispatches.compareAndApply = async (...args) => {
+    f.store.dispatches.compareAndApply = admit;
+    invalidated = args[2].value.idempotencyKey;
+    const row = await f.get("D-2");
+    const pending = await f.decisions.answer(row.id, row.revision, { kind: "close" });
+    await f.decisions.undo(row.id, pending.pending!.opId);
+    return admit(...args);
+  };
+  const service = await f.start();
+  await service.fire();
+  assert.equal(f.calls.length, 1);
+  assert.notEqual(f.calls[0].options.idempotencyKey, invalidated);
+  assert.match(f.calls[0].text, /D-1 .*\n- D-2 /);
+  await service.stop();
+});
+
+for (const persisted of [false, true]) {
+  test(`restart after interruption ${persisted ? "after" : "before"} the journal write never loses a member`, async () => {
+    const f = events();
+    await f.answer("A");
+    await f.answer("B", "passive");
+    const admit = f.store.dispatches.compareAndApply;
+    let prepared = "";
+    f.store.dispatches.compareAndApply = async (...args) => {
+      prepared = args[2].value.idempotencyKey;
+      if (persisted) await admit(...args);
+      throw new Error("interrupted");
+    };
+    const service = await f.start();
+    await service.fire();
+    assert.equal(f.calls.length, 0);
+    await service.stop();
+    f.store.dispatches.compareAndApply = admit;
+    const next = await f.restart();
+    await next.fire();
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls[0].options.idempotencyKey === prepared, persisted);
+    assert.match(f.calls[0].text, /D-1 .*\n- D-2 /);
+    await next.stop();
+  });
+}

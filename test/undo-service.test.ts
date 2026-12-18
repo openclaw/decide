@@ -106,3 +106,21 @@ test("an overdue commit retries after a transient write failure without a restar
   assert.equal(timers.size, 0);
   await stop();
 });
+
+test("service stop joins an already-running undo commit", async () => {
+  const { start, stop, pending, tick, decisions } = setup();
+  const row = await pending("joined");
+  await start();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const commit = decisions.commit;
+  decisions.commit = async (...args) => { await gate; return commit(...args); };
+  const due = tick(5000);
+  let stopped = false;
+  const stopping = Promise.resolve(stop()).then(() => { stopped = true; });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(stopped, false);
+  release();
+  await Promise.all([due, stopping]);
+  assert.equal((await decisions.get(row.id))!.status, "closed");
+});
