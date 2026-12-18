@@ -1,0 +1,32 @@
+{
+  "id": "decide",
+  "name": "Decide",
+  "description": "A decision inbox: agents ask, you decide, answers go back to the right session.",
+  "version": "0.1.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "uiCapabilities": [
+    "page",
+    "navigation",
+    "panel"
+  ],
+  "contracts": {
+    "tools": [
+      "decision_add",
+      "decision_resolve",
+      "decision_update"
+    ]
+  },
+  "controlUi": {
+    "entry": "dist/control-ui/8ad5a035f41a52eb29ccb86001443a8f913d458f30e00244a708828b3fd3c65d/index.js",
+    "styles": [
+      "dist/control-ui/8ad5a035f41a52eb29ccb86001443a8f913d458f30e00244a708828b3fd3c65d/index.css"
+    ]
+  }
+}
