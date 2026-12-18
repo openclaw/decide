@@ -1,5 +1,6 @@
 import type { DecisionView, TranscriptResult } from "../protocol.js";
 import { fallbackTitle } from "../session-title.js";
+import { matchesAnchor } from "../transcript.js";
 import type { AnswerInput, DecisionOption, DeliveryState } from "../types.js";
 
 export type Tab = "open" | "done";
@@ -182,7 +183,7 @@ export function shortcut(key: string, editingText: boolean, modified: boolean) {
 
 export function anchorIndex(result: TranscriptResult, toolCallId: string) {
   return result.anchorFound
-    ? result.items.findIndex((i) => i.kind === "decision" && i.toolCallId === toolCallId)
+    ? result.items.findIndex((i) => i.kind === "decision" && matchesAnchor(i.toolCallId, toolCallId))
     : -1;
 }
 

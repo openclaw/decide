@@ -20,11 +20,16 @@ function message(item: TranscriptItem, current: boolean) {
     return block;
   }
   if (item.kind === "gap") return el("div", "gap", "…");
+  if (item.kind === "delivery") {
+    const note = el("div", "delivery");
+    const lines = item.text.split("\n").slice(1);
+    if (lines.at(-1) === "Report what you did with decision_update.") lines.pop();
+    note.append(el("div", "caption", "Sent to the agent"));
+    for (const line of lines) note.append(el("div", "delivery-line", line.replace(/^- /, "")));
+    return note;
+  }
   const text = el("div", item.kind, item.text);
-  text.setAttribute(
-    "aria-label",
-    item.kind === "user" ? "You" : item.kind === "agent" ? "Agent" : "Decision delivered",
-  );
+  text.setAttribute("aria-label", item.kind === "user" ? "You" : "Agent");
   return text;
 }
 
@@ -44,9 +49,16 @@ export function conversation(frame: HTMLElement, actions: Actions, hide: () => v
   let current: DecisionView | undefined;
   let generation = 0;
   let dirty = true;
-  let anchored = false;
+  let positioned = false;
+  const label = el("span", "sub", "Read-only");
+  // Pin the fallback above the scrolling excerpt, beside its session link.
+  function earlier(missing: boolean) {
+    label.textContent = missing ? "Asked earlier than this excerpt." : "Read-only";
+    if (missing) body.before(foot);
+    else body.after(foot);
+  }
   foot.append(
-    "Read-only",
+    label,
     button(
       "Open the session",
       () => {
@@ -71,26 +83,23 @@ export function conversation(frame: HTMLElement, actions: Actions, hide: () => v
       if (token !== generation || !actions.active()) return;
       source.textContent = result.sessionTitle?.trim() || sessionName(d);
       const index = anchorIndex(result, toolCallId);
-      if (index < 0) {
-        body.replaceChildren(
-          el("p", "sub", "This decision is older than the conversation excerpt."),
-        );
-        anchored = false;
-        return;
-      }
+      earlier(index < 0);
       const scroll = body.scrollTop;
       const messages = el("div", "messages");
       const entries = result.items.map((item, i) => message(item, index === i));
       messages.append(...entries);
       body.replaceChildren(messages);
-      body.scrollTop = anchored
+      body.scrollTop = positioned
         ? scroll
-        : anchorScroll(entries[index].offsetTop, body.clientHeight, body.scrollHeight);
-      anchored = true;
+        : index < 0
+          ? body.scrollHeight
+          : anchorScroll(entries[index].offsetTop, body.clientHeight, body.scrollHeight);
+      positioned = true;
     } catch {
       if (token !== generation || !actions.active()) return;
       body.replaceChildren(el("p", "sub", "Couldn’t load this conversation."));
-      anchored = false;
+      earlier(false);
+      positioned = false;
     }
   }
   return {
@@ -98,7 +107,8 @@ export function conversation(frame: HTMLElement, actions: Actions, hide: () => v
       if (current?.id !== d?.id || reselect) {
         generation++;
         dirty = true;
-        anchored = false;
+        earlier(false);
+        positioned = false;
         body.replaceChildren(el("div", "sub", "Loading conversation…"));
       }
       current = d;

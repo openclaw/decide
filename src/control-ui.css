@@ -124,7 +124,9 @@
 .decide-user { align-self: flex-end; max-width: 80%; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, transparent); }
 .decide-agent { align-self: flex-start; max-width: 92%; }
 .decide-gap, .decide-delivery { font-size: 12.5px; color: var(--muted); }
-.decide-delivery { text-align: center; }
+.decide-delivery { align-self: center; max-width: 92%; text-align: center; }
+.decide-delivery .decide-caption { font-size: 10.5px; letter-spacing: .05em; }
+.decide-conversation-head + .decide-conversation-foot { border-top: 0; border-bottom: 1px solid var(--border); }
 .decide-asked { border-left: 2px solid var(--border-strong); border-radius: 0 8px 8px 0; padding: 6px 12px; }
 .decide-anchor { border-left-color: var(--accent); background: var(--accent-subtle); }
 .decide-conversation-foot { padding: 10px 20px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); }
