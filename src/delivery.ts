@@ -4,7 +4,7 @@ import {
   commitOrder, committed, dispatchDelivery, startsSession, transitionBatch, withDispatchDelivery,
 } from "./delivery-batch.js";
 import type { DispatchRecord } from "./dispatch-record.js";
-import { formatAnswers, formatNewSession } from "./format.js";
+import { formatAnswers, formatNewSession, mayRepeat } from "./format.js";
 import { needsRetirement } from "./lifecycle.js";
 import { liveClaim, settleClaims } from "./prompt-claims.js";
 import type { Decision, DecisionSource, Delivery } from "./types.js";
@@ -55,7 +55,7 @@ function nextBatch(rows: Decision[]): Decision[] {
 
 function requeue(d: Delivery): Delivery {
   return { state: "queued", answerRevision: d.answerRevision, correction: d.correction,
-    replacesRevision: d.replacesRevision, reservedSessionId: d.reservedSessionId };
+    replacesRevision: d.replacesRevision, reservedSessionId: d.reservedSessionId, ...(mayRepeat(d) ? { mayRepeat: true } : {}) };
 }
 
 async function reserveSession(api: OpenClawPluginApi, d: Decision, record: DispatchRecord) {

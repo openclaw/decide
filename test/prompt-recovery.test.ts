@@ -173,3 +173,21 @@ test("disposal joins an outstanding open-decision read", async () => {
   assert.match((await building)!, /D-1/);
   await disposing;
 });
+
+test("a legacy claim from a yielded turn is resent once, marked as a possible repeat", async () => {
+  const f = setup();
+  await f.claim("yielded");
+  await f.answer("fresh", "non-blocking");
+  await f.finish("run", { ...success, yielded: true, livenessState: "paused", stopReason: "end_turn" });
+  const service = await f.restart();
+  await service.fire();
+  assert.equal(f.calls.length, 1);
+  const lines = f.calls[0].text.split("\n");
+  assert.match(lines.find((line) => line.startsWith("- D-1"))!, /may have reached you in an earlier turn/);
+  assert.doesNotMatch(lines.find((line) => line.startsWith("- D-2"))!, /earlier turn/);
+  f.calls[0].accept();
+  f.calls[0].settle();
+  await flush();
+  assert.equal((await f.get("D-1")).delivery.state, "sent");
+  await service.stop();
+});

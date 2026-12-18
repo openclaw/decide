@@ -76,6 +76,8 @@ type DispatchState = {
   reservedSessionId?: string;
   admitted?: boolean;
   awaitingSettlement?: boolean;
+  /** An earlier prompt may already have carried this answer to the agent. */
+  mayRepeat?: boolean;
   at?: number;
   error?: string;
 };
