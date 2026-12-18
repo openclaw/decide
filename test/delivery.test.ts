@@ -170,7 +170,7 @@ test("new session reserves a normal row and uses ordinary, keyed presentation on
   assert.equal(options.createIfMissing, true);
   assert.equal(options.presentation, undefined);
   assert.equal(options.idempotencyKey, `decide:${sessions.get(key)}`);
-  assert.match(text, /Question 1\?.*Start/);
+  assert.match(text, /Question 1\?[\s\S]*Person's answer: "Start/);
   await stop();
   const stopNext = await start();
   assert.equal(calls[1].options.idempotencyKey, options.idempotencyKey);

@@ -43,9 +43,10 @@ export function formatNewSession(decision: Decision): string {
   const option = decision.options.find((o) => o.id === decision.answer?.optionId);
   if (!option) throw new Error(`${decision.id} has no selected option`);
   return [
-    "Start the work the person selected in Decide:",
-    `- ${decision.id} ${quote(decision.title)} → ${quote(option.label)}`,
-    `Context: ${quote(decision.context)}`,
+    "This session was started from Decide because the person chose an answer that starts new work. You are that new session: do the work here, and do not create another session.",
+    `Question (${decision.id}): ${quote(decision.title)}`,
+    `Person's answer: ${quote(option.label)}`,
+    `Context from the agent that asked: ${quote(decision.context)}`,
     ...(option.detail ? [`Selected option details: ${quote(option.detail)}`] : []),
   ].join("\n");
 }
