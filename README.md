@@ -1,24 +1,28 @@
 # Decide
 
-This OpenClaw feature plugin includes a typed draft-analysis operation, a model tool, a native page, and a composer replacement. The browser entry owns its DOM and uses the host's standard draft and send operations.
+A decision inbox for OpenClaw. Agents raise decisions that need a person's judgment; the person answers them from one ranked list, and each answer goes back to the session that asked.
+
+Status: prototype. See [SPEC.md](SPEC.md) for the design and [design/mockup.html](design/mockup.html) for the UX mockup it was built from.
+
+## What it adds
+
+- **Agent tools:** `decision_add` (ask, with options and a recommendation), `decision_resolve` (settled in conversation), `decision_update` (report effects or withdraw). Tool guidance is added to the system prompt only when these tools are callable.
+- **Decide page:** open and done decisions, ranked by whether an agent is waiting, with a read-only excerpt of the conversation that raised each one. Page state lives in the URL (`p.view`, `p.decision`, `p.conversation`).
+- **Session panel:** a session's open decisions beside its chat.
+- **Delivery:** blocking answers wake the session; other answers arrive with its next turn. Answers have a 4-second undo window. Changed answers are sent as corrections. Some options start a new session.
 
 ## Build and install
+
+Requires OpenClaw 2026.12.14 or newer.
 
 ```sh
 npm install
 npm run build
-npm run validate
-openclaw plugins install .
+npm test
+openclaw plugins install --link .
+openclaw config set plugins.entries.decide.hooks.allowConversationAccess true
 ```
 
-Installation applies the plugin in the running local Gateway. If the Gateway is stopped, start it to load the saved installation.
+After backend changes, run `npm run build && openclaw plugins reload decide`. After browser-only changes, rebuild and use **Plugins > Customize UI > Reload plugin UI**.
 
-Native UI is available by default once the plugin is enabled, with no Labs opt-in. An existing advanced native UI opt-out remains honored; see https://docs.openclaw.ai/plugins/feature-plugins#enable-custom-plugin-ui.
-
-Select Decide in the Control UI sidebar. Open **Plugins > Customize UI** and choose Draft composer to try the replacement; choose Built-in to restore it.
-
-For agent-requested activation, run `npm run pack`. The receipt contains the exact archive path and SHA-256 digest for `plugin_activate_artifact`. Approval applies to those bundled bytes, including their native UI; existing advanced native UI opt-outs remain honored. The archive has no install scripts or package dependencies; backend activation applies through the running Gateway.
-
-After browser-only changes, run the build again and use **Plugins > Customize UI > Reload plugin UI** as an administrator. After editing installed backend source, run `openclaw plugins reload decide`. Rebuild compiled code before reloading; for a copied installation, reinstall the rebuilt package. Plugin install and update commands apply changes through the running Gateway. Native plugins run trusted code in the Gateway and browser; install only code you trust.
-
-Keep browser imports on the browser-safe `control-ui` and `feature-contract` SDK entrypoints. Bundle framework dependencies with the plugin. Return a dispose handle for DOM, subscriptions, and other resources; check the view's abort signal after asynchronous work.
+Native plugins run trusted code in the Gateway and browser; install only code you trust.
