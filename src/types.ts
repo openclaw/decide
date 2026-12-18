@@ -64,6 +64,7 @@ export type Delivery = {
   correction?: boolean;
   replacesRevision?: number;
   awaitingSettlement?: boolean;
+  sourceNotified?: boolean;
   at?: number;
   error?: string;
 };

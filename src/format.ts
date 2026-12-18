@@ -39,6 +39,16 @@ export function formatOpen(decisions: Decision[]): string {
   ].join("\n");
 }
 
+export function formatStarted(decisions: Decision[]): string {
+  return [
+    "Decisions answered in Decide that started new sessions (the work continues there, not here):",
+    ...decisions.map((item) => {
+      const option = item.options.find((o) => o.id === item.answer?.optionId);
+      return `- ${item.id} ${quote(item.title)} → ${quote(option?.label ?? "")}; new session: ${item.delivery.newSessionKey ?? "unknown"}`;
+    }),
+  ].join("\n");
+}
+
 export function formatNewSession(decision: Decision): string {
   const option = decision.options.find((o) => o.id === decision.answer?.optionId);
   if (!option) throw new Error(`${decision.id} has no selected option`);

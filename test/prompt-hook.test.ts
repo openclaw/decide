@@ -81,3 +81,16 @@ test("only retirement events withdraw the ended physical session", async () => {
   assert.equal(rows.get("D-1")!.status, "withdrawn");
   assert.equal(rows.get("D-2")!.delivery.state, "undeliverable");
 });
+
+test("the asking session hears once that an answer started a new session", async () => {
+  const started = item(8, {
+    options: [{ id: "yes", label: "Start a session", startsSession: true }, { id: "no", label: "Skip" }],
+    delivery: { state: "sent", channel: "new-session", answerRevision: 1, newSessionKey: "agent:main:decide-d-8" },
+  });
+  const { rows, build } = setup(started);
+  const prompt = (await build("r1"))!;
+  assert.match(prompt, /started new sessions[\s\S]*D-8 "Question 8\?" → "Start a session"; new session: agent:main:decide-d-8/);
+  assert.equal(rows.get("D-8")!.delivery.sourceNotified, true);
+  assert.equal(rows.get("D-8")!.delivery.state, "sent");
+  assert.equal(await build("r2"), undefined);
+});

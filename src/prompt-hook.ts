@@ -2,8 +2,22 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { DecisionConflictError, type DecisionsApi } from "./decisions-api.js";
 import { commitOrder, committed, needsEvent, startsSession, transitionBatch } from "./delivery-batch.js";
 import type { DeliveryEngine } from "./delivery.js";
-import { formatAnswers, formatOpen } from "./format.js";
+import { formatAnswers, formatOpen, formatStarted } from "./format.js";
 import type { Decision } from "./types.js";
+
+async function claimStarted(decisions: DecisionsApi, rows: Decision[]): Promise<Decision[]> {
+  const started = rows.filter((d) => committed(d) && startsSession(d) && d.delivery.channel === "new-session" &&
+    d.delivery.state === "sent" && !d.delivery.awaitingSettlement && !d.delivery.sourceNotified);
+  const claimed: Decision[] = [];
+  for (const row of started.sort(commitOrder)) {
+    try {
+      claimed.push(await decisions.setDelivery(row.id, row.revision, { ...row.delivery, sourceNotified: true }));
+    } catch (error) {
+      if (!(error instanceof DecisionConflictError)) throw error;
+    }
+  }
+  return claimed;
+}
 
 async function claimPrompt(decisions: DecisionsApi, rows: Decision[], runId: string) {
   const existing = rows.filter((d) => d.delivery.state === "in-prompt" && d.delivery.runId === runId);
@@ -44,9 +58,11 @@ export function registerPromptHook(
       delivery.kick(sessionKey);
     }
     const answers = runId ? await claimPrompt(decisions, rows, runId) : [];
+    const started = runId ? await claimStarted(decisions, rows) : [];
     const parts = [];
     if (open.length) parts.push(formatOpen(open));
     if (answers.length) parts.push(formatAnswers(answers));
+    if (started.length) parts.push(formatStarted(started));
     if (parts.length) return { prependContext: parts.join("\n\n") };
   });
 
