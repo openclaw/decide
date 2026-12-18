@@ -1,4 +1,4 @@
-.decide-page, .decide-panel {
+.decide-page, .decide-panel, .decide-inline {
   display: flex;
   flex-direction: column;
   position: relative;
@@ -19,13 +19,13 @@
   max-height: 100%;
   padding: 4px;
 }
-:is(.decide-page, .decide-panel), :is(.decide-page, .decide-panel) * { box-sizing: border-box; }
-:is(.decide-page, .decide-panel) [hidden] { display: none; }
-:is(.decide-page, .decide-panel) :is(button, textarea, input):focus-visible {
+:is(.decide-page, .decide-panel, .decide-inline), :is(.decide-page, .decide-panel, .decide-inline) * { box-sizing: border-box; }
+:is(.decide-page, .decide-panel, .decide-inline) [hidden] { display: none; }
+:is(.decide-page, .decide-panel, .decide-inline) :is(button, textarea, input):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-:is(.decide-page, .decide-panel) button {
+:is(.decide-page, .decide-panel, .decide-inline) button {
   background: none;
   border: 0;
   color: inherit;
@@ -34,24 +34,24 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-:is(.decide-page, .decide-panel) button:disabled { opacity: .5; cursor: default; }
-:is(.decide-page, .decide-panel) .decide-button {
+:is(.decide-page, .decide-panel, .decide-inline) button:disabled { opacity: .5; cursor: default; }
+:is(.decide-page, .decide-panel, .decide-inline) .decide-button {
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--card);
   padding: 6px 12px;
 }
-:is(.decide-page, .decide-panel) .decide-button:hover { border-color: var(--border-hover); }
-.decide-page .decide-primary {
+:is(.decide-page, .decide-panel, .decide-inline) .decide-button:hover { border-color: var(--border-hover); }
+:is(.decide-page, .decide-inline) .decide-primary {
   border-radius: 8px;
   background: var(--accent);
   color: var(--accent-foreground);
   padding: 7px 18px;
   font-weight: 600;
 }
-.decide-page .decide-primary:enabled:hover { background: var(--accent-hover); }
-:is(.decide-page, .decide-panel) .decide-link { color: var(--muted); }
-:is(.decide-page, .decide-panel) .decide-link:hover { color: var(--text-strong); text-decoration: underline; }
+:is(.decide-page, .decide-inline) .decide-primary:enabled:hover { background: var(--accent-hover); }
+:is(.decide-page, .decide-panel, .decide-inline) .decide-link { color: var(--muted); }
+:is(.decide-page, .decide-panel, .decide-inline) .decide-link:hover { color: var(--text-strong); text-decoration: underline; }
 .decide-sub { display: block; font-size: 12.5px; color: var(--muted); }
 .decide-bar, .decide-tabs, .decide-meta, .decide-footer, .decide-actions,
 .decide-conversation-head, .decide-conversation-foot, .decide-banner, .decide-strip {
@@ -159,3 +159,20 @@
   .decide-article > .decide-link { margin-bottom: 12px; }
   .decide-list { border: 0; }
 }
+.decide-inline {
+  /* The host's inline slot sizes to its content. Size the card from its own content,
+     capped, and keep words intact; inline-size containment would collapse it to zero width. */
+  container-type: normal;
+  width: auto;
+  max-width: 40rem;
+  overflow-wrap: break-word;
+  height: auto; border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; background: var(--card);
+}
+.decide-inline .decide-empty { padding: 4px; }
+.decide-inline .decide-title { margin: 0; font-size: 16px; }
+.decide-inline .decide-context { margin: 6px 0 12px; }
+.decide-inline .decide-actions { flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 13px; }
+.decide-inline .decide-key { display: none; }
+.decide-inline .decide-rec { margin-left: 8px; }
+.decide-inline .decide-line { display: list-item; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; list-style-position: inside; }
+.decide-receipt[open] .decide-line { margin-bottom: 12px; color: var(--muted); }

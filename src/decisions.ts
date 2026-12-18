@@ -193,6 +193,9 @@ export function createDecisionsWithStore(
         const next = await mutate(d.id, (current) => lifecycle.retire(current, reason, now()));
         if (next) retired.push(next);
       }
+      for (const record of await dispatches.list(sessionKey)) {
+        if (record.pendingSource?.sessionId === sessionId) await dispatches.finish(record);
+      }
       return retired;
     },
     setDelivery: (id, revision, delivery, claim) =>

@@ -1,3 +1,4 @@
+import { answerSummary } from "../format.js";
 import type { DecisionView, TranscriptResult } from "../protocol.js";
 import { fallbackTitle } from "../session-title.js";
 import { matchesAnchor } from "../transcript.js";
@@ -72,10 +73,7 @@ export function summary(d: DecisionView) {
   const a = d.answer;
   if (d.status === "withdrawn") return d.withdrawnReason || "Withdrawn";
   if (!a) return "No answer";
-  if (a.kind === "close")
-    return a.text ? `Closed without answering: ${a.text}` : "Closed without answering";
-  if (a.kind === "text") return a.text || "No answer";
-  return d.options.find((o) => o.id === a.optionId)?.label ?? "Selected an option";
+  return answerSummary(d.options, a);
 }
 
 const states: Record<DeliveryState, string> = {
@@ -111,7 +109,15 @@ export function settledAction(d: DecisionView) {
 }
 
 export function delivery(d: DecisionView) {
-  if (startedSession(d)) return "This answer started its own session. Make changes there.";
+  if (d.delivery.awaitingSettlement) return "Queued or running in the agent’s session.";
+  if (d.delivery.state === "undeliverable" && d.delivery.error) return d.delivery.error;
+  if (startedSession(d)) {
+    const notice = d.delivery.sourceNotice;
+    if (notice?.state === "undeliverable") {
+      return `This answer started its own session. Couldn’t notify the original session. ${notice.error ?? ""}`.trim();
+    }
+    return "This answer started its own session. Make changes there.";
+  }
   return states[d.delivery.state];
 }
 

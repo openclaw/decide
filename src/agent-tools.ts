@@ -1,7 +1,7 @@
 import type { FeatureHandlers, FeatureInvocationContext } from "openclaw/plugin-sdk/feature-plugin";
 import type { AnyAgentTool, OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { jsonResult } from "openclaw/plugin-sdk/tool-results";
-import type { Static, TSchema } from "typebox";
+import { Type, type Static, type TSchema } from "typebox";
 import { Check, Errors } from "typebox/value";
 import { contract } from "./contract.js";
 import {
@@ -12,6 +12,7 @@ import {
   type DecisionsApi,
 } from "./decisions-api.js";
 import type { DeliveryEngine } from "./delivery.js";
+import { decisionCard } from "./protocol.js";
 import type { AgentCaller } from "./types.js";
 
 type ToolInvocation = Extract<FeatureInvocationContext, { source: "tool" }>;
@@ -84,8 +85,29 @@ function describe<T extends TSchema>(
 }
 
 const { add, resolve, update } = contract.operations;
+// Tool Search validates details, including the invocation the host binds after execute.
+const cardDetails = Type.Object({
+  pluginInlineView: Type.Object({
+    pluginId: Type.Literal(contract.pluginId), viewId: Type.Literal(decisionCard.id),
+    version: Type.Literal(decisionCard.version), summary: Type.String(),
+    payload: Type.Object({ id: Type.String({ pattern: "^D-[0-9]+$" }) }, { additionalProperties: false }),
+  }),
+  pluginInlineViewInvocation: Type.Optional(Type.Object({
+    pluginId: Type.Literal(contract.pluginId), toolName: Type.String(), toolCallId: Type.String(),
+  })),
+}, { additionalProperties: false });
+
+function addSummary({ id, blocking, deduped, note }: Static<typeof add.output>) {
+  return [
+    `${id} · blocking: ${blocking} · deduped: ${deduped}.`,
+    note,
+    blocking ? "End your turn." : "Keep working.",
+    "The answer arrives as a new message.",
+  ].filter(Boolean).join(" ");
+}
+
 export const agentTools = {
-  add: describe("decision_add", "Ask for a decision", add),
+  add: describe("decision_add", "Ask for a decision", { ...add, output: cardDetails }),
   resolve: describe("decision_resolve", "Settle a decision", resolve),
   update: describe("decision_update", "Update a decision", update),
 };
@@ -93,9 +115,10 @@ export const agentTools = {
 export function registerAgentTools(api: OpenClawPluginApi, handlers: FeatureHandlers<typeof contract>) {
   const names = Object.values(agentTools).map(({ name }) => name);
   api.registerTool((tool) => {
-    function bind<T extends TSchema>(
+    function bind<T extends TSchema, R>(
       definition: ReturnType<typeof describe<T>>,
-      handle: (input: Static<T>, context: FeatureInvocationContext) => unknown,
+      handle: (input: Static<T>, context: FeatureInvocationContext) => R | Promise<R>,
+      present: (result: R) => Awaited<ReturnType<AnyAgentTool["execute"]>> = jsonResult,
     ): AnyAgentTool {
       const { name, parameters, outputSchema } = definition;
       return {
@@ -112,13 +135,19 @@ export function registerAgentTools(api: OpenClawPluginApi, handlers: FeatureHand
             api, source: "tool", tool, toolCallId, signal, onUpdate,
           });
           signal?.throwIfAborted();
-          if (!Check(outputSchema, result)) throw new Error(`Invalid ${name} result`);
-          return jsonResult(result);
+          const response = present(result);
+          if (!Check(outputSchema, response.details)) throw new Error(`Invalid ${name} result`);
+          return response;
         },
       };
     }
     return [
-      bind(agentTools.add, handlers.add),
+      bind(agentTools.add, handlers.add, (result) => {
+        if (!Check(add.output, result)) throw new Error("Invalid decision_add result");
+        return api.inlineView(decisionCard.id, { id: result.id }, {
+          version: decisionCard.version, summary: addSummary(result),
+        });
+      }),
       bind(agentTools.resolve, handlers.resolve),
       bind(agentTools.update, handlers.update),
     ];

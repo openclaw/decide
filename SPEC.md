@@ -76,9 +76,21 @@ Copy rules: no tags or badges in the list, no static hint text next to buttons, 
 
 A panel beside the existing session chat, registered with `host.ui.registerPanel`. It lists that session's open decisions with one button per option (irreversible options open the decision on the Decide page instead), and a collapsed "N decided" list. "Open the session" on the Decide page uses `host.ui.openPanel("decide", { sessionKey, agentId })`, which opens the real session with this panel beside it.
 
-### 4.3 Transcript
+### 4.3 Inline decision card
 
-No custom rendering in the prototype. The `decision_add` tool call appears as an ordinary tool call.
+`decision_add` returns a version 1 `decision-card` inline view with just `{ id }`. The host binds the actual tool invocation, including a nested Tool Search call. The agent and text-only clients get a summary with the ID, effective blocking flag, dedupe flag, any cap downgrade, whether to stop or keep working, and how the answer will arrive. The tool output schema describes the inline details, including optional host-bound invocation metadata; the feature handler returns the structured domain result.
+
+Mounting or scrolling back into history reads `decide.get` for the source session and exact tool call. The card follows the same change events, connection lifecycle and revision guards as the page and panel. Mounting never submits an answer.
+
+- **Open:** question, context and option buttons, with recommendation, irreversible and new-session marks. Safe options answer directly. Irreversible choices require explicit Send in the shared editor. “Answer in my own words” opens that editor with the text box focused. Closing allows an optional reason.
+- **Pending:** the same four-second Undo and Send now strip, including after a remount. Undo restores the previous state.
+- **Answered, closed, withdrawn or settled in chat:** one expandable line with the outcome. Expand for the details, effects, and Change answer when allowed. A change uses the existing `decide.answer` correction path, not a second decision.
+
+### 4.4 Transcript delivery receipts
+
+After a source event completes with execution confirmed, Decide posts one transcript-only `decision-receipt` notice (version 1). This includes the source notification of a launched session, not the launch itself. The notice says “You answered D-16, D-15, D-17 in Decide.” Its data contains only ordered `{ id, answerRevision }` references from the frozen batch. The idempotency key is the event key plus `:receipt`. Posting uses the generation checked before enqueue, omits both `deliver` and `systemEvent`, and is best effort: failures are logged and dropped, never changing delivery or starting a turn.
+
+The host mounts the disclosure only on expansion. `decide.receipt` checks the source agent and session and reads the named committed answers, including earlier revisions after a correction. Only effects for that revision appear, refreshed on change. Closing disposes the view and its subscriptions. Without a permitted renderer the text remains. There is no header badge.
 
 ## 5. Data model
 
@@ -128,6 +140,8 @@ type DispatchState = {
   channel?: "prompt" | "event" | "new-session"; // prompt and in-prompt are legacy only
   answerRevision?: number;    // which answer this delivery carries
   batchId?: string;           // frozen batch the answer went out in
+  journalSlot?: number;       // reusable source-local slot for this batch
+  awaitingSettlement?: boolean; // admitted, queued or running
   runId?: string;
   newSessionKey?: string;
   at?: number;
@@ -150,7 +164,7 @@ One named `api.registerTool` factory exposes the three operations using their fe
 `decision_add`: `title`, `context`, `options` (2–6, at most one recommended, recommended never irreversible), `blocking`, optional `urgency`.
 - Deduplicated by `toolCallId`: a retried call returns the existing decision.
 - At most 3 open blocking decisions per session; extra ones are stored non-blocking, and the result says so.
-- Returns the ID and the effective `blocking` value. The description tells the agent: use this only when you need a person's judgment; give real options with your recommendation; if blocking, end your turn after calling it.
+- Returns the inline reference and summary described in §4.3. The description tells the agent: use this only when you need a person's judgment; give real options with your recommendation; if blocking, end your turn after calling it.
 
 `decision_resolve`: `id`, `summary`. For decisions the person settled in the conversation. Only for open decisions whose `source.sessionKey` and `sessionId` match the caller. Records `by: "agent"`, delivery `not-needed`.
 
@@ -181,9 +195,9 @@ open/pending ─decision_update withdraw, or source session reset/deleted─▶ 
 
 **Every committed person action gets a turn.** An option, a written answer, a close (with or without a reason), or a correction starts a turn on an idle session. On a busy session the message queues as a follow-up, never as a steer. This applies whether or not the decision was blocking. `decision_resolve` records an answer already given in conversation and sends nothing.
 
-**Batching.** The V2 service scheduler serializes dispatches per source session. Before sending a new internal batch, Decide waits for pending answers and edits in that physical session to commit, be undone, or be withdrawn. It waits at most 10 seconds from the oldest queued commit, even across restarts. At the cap, only committed answers go out. Each batch is in commit order, up to the host limit of 100 comparison conditions. Frozen dispatches resume separately with their original members and payload.
+**Batching.** The V2 service scheduler serializes **admission**, not turn completion, per source session. A launch targets an independent session and bypasses a source admission, retry or pending Undo window. Its notification goes through normal source ordering. Before sending a new internal batch, Decide waits for pending answers and edits in that physical session to commit, be undone, or be withdrawn. It waits at most 10 seconds from the oldest queued commit, even across restarts. At the cap, only committed answers go out. Each batch is in commit order, up to the host limit of 100 comparison conditions. Frozen source dispatches resume separately with their original members and payload, in durable admission sequence. Answer timestamps order members within a batch, never the replay of distinct batches: a later batch can contain a notice for an earlier launch. Each journal entry carries its source identity until terminal settlement. This ownership survives correction of every member, so a superseded batch still retries or replays with its original key and payload even if the correction already succeeded. Only rows still pointing at that batch and answer revision receive delivery updates. A guarded delete frees the slot for any session after settlement or retirement; a late result cannot release a newer owner. One durable admission counter, separate from dispatch payloads, keeps each source’s sequence increasing across deletion and restart. It may skip numbers and needs no per-session cleanup. On startup, Decide preserves the highest retained sequence before reclaiming terminal records. Slot zero is the source key’s original journal entry.
 
-**Internal events.** Decide calls `api.runtime.system.captureSessionEventTarget(agentId, sessionKey)` and `enqueueSessionEvent()` with `expectedTarget`, `presentation: "internal"` and `idempotencyKey: "decide:<batchId>"`. Before enqueueing, it saves the exact message and key against all member revisions. Internal events do not post to a channel. `receipt.accepted` means input was recorded, not that the agent acted. Decide marks a batch `sent` only after completed settlement with execution confirmed. Failures and cancellations retry with the same key. A replay that confirms only prior input stays `uncertain`.
+**Internal events.** Decide calls `api.runtime.system.captureSessionEventTarget(agentId, sessionKey)` and `enqueueSessionEvent()` with `expectedTarget`, `presentation: "internal"` and `idempotencyKey: "decide:<batchId>"`. Before enqueueing, it saves the exact message and key against all member revisions. Internal events do not post to a channel. `receipt.accepted` means the host took responsibility for the input, not that the agent acted. It releases the next source admission, including a correction. OpenClaw uses follow-up mode and appends ordinary follow-ups to the session mailbox in order. The inbox says “Queued or running in the agent’s session” until completion; acceptance does not distinguish those cases. The service tracks and joins each settlement separately, aborting outstanding work on shutdown or session retirement. Decide marks a batch `sent` only after completed settlement with execution confirmed. Transient failures and cancellations retry with the same key. A session explicitly rejected as archived becomes `undeliverable` with a reason, not a repeating retry. Decide never restores it. If the failed event was a source notification, the successful launch remains sent. Retry timers are batch-specific and never pause other sessions. A replay that confirms only prior input stays `uncertain`.
 
 **Prompts and migration.** `before_prompt_build` lists only open decisions (ID and question) so the agent can recognize a choice settled in chat. On startup, queued answers, uncertain prompt deliveries and abandoned prompt claims go through the event path. A matching live legacy run can finish its claim; unsuccessful settlement releases it for event delivery. The host clears run context when a turn yields, so a released claim may already have been seen: these answers are sent once more, marked as possibly repeated, and the agent is told not to redo work it already did. Already sent answers are never injected or sent again.
 
@@ -213,7 +227,7 @@ A gateway method `decide.transcript` calls `api.runtime.subagent.getSessionMessa
 
 Prototype: Decide is for the gateway owner only.
 
-- Human operations are plugin gateway methods (`decide.list`, `decide.get`, `decide.answer`, `decide.undo`, `decide.commitNow`, `decide.change`, `decide.transcript`) registered with `scope: "operator.admin"`. The browser calls them with `host.request`.
+- Human operations are plugin gateway methods (`decide.list`, `decide.get`, `decide.receipt`, `decide.answer`, `decide.undo`, `decide.commitNow`, `decide.transcript`) registered with `scope: "operator.admin"`. The browser calls them with `host.request`.
 - Agent operations are feature-contract tools that reject non-tool sources and are confined to the caller's own session.
 - Feature events carry no content: `changed { revision, sessionKey? }`. The page refetches.
 

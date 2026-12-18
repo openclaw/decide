@@ -5,6 +5,29 @@ import { summary } from "../view-model/inbox.js";
 import { el, button } from "./dom.js";
 import { mountSurface, type Actions, type Content } from "./surface.js";
 
+export function quickChoices(
+  d: DecisionView,
+  answer: Actions["answer"],
+  confirm: (index: number) => void,
+  detailed = false,
+) {
+  const choices = el("div", "quick-choices");
+  for (const [index, o] of d.options.entries()) {
+    const option = button(o.label, () =>
+      o.irreversible ? confirm(index) : answer(d, { kind: "option", optionId: o.id }),
+    );
+    if (o.recommended) {
+      option.classList.add("decide-recommended");
+      if (detailed) option.append(el("span", "rec", "Recommended"));
+    }
+    if (detailed && o.detail) option.append(el("span", "sub", o.detail));
+    if (detailed && o.irreversible) option.append(el("span", "warning", " Can't be undone."));
+    if (o.startsSession) option.append(el("span", "sub", "Starts a new session."));
+    choices.append(option);
+  }
+  return choices;
+}
+
 function panel(root: HTMLElement, { host, answer }: Actions): Content {
   const list = el("div", "panel-list");
   const decided = el("details", "decided");
@@ -23,15 +46,7 @@ function panel(root: HTMLElement, { host, answer }: Actions): Content {
         const card = el("section", "quick");
         card.append(button(d.title, () => open(d), "question"));
         if (d.blocking) card.append(el("div", "waiting", "Agent is waiting"));
-        const choices = el("div", "quick-choices");
-        for (const o of d.options) {
-          const option = button(o.label, () =>
-            o.irreversible ? open(d) : answer(d, { kind: "option", optionId: o.id }),
-          );
-          if (o.recommended) option.classList.add("decide-recommended");
-          if (o.startsSession) option.append(el("span", "sub", "Starts a new session."));
-          choices.append(option);
-        }
+        const choices = quickChoices(d, answer, () => open(d));
         choices.append(button("Something else…", () => open(d)));
         card.append(choices);
         list.append(card);

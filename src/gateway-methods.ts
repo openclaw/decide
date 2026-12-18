@@ -7,7 +7,8 @@ import {
   DecisionRuleError,
   type DecisionsApi,
 } from "./decisions-api.js";
-import { DecideMethods, type AnswerResult, type GetResult } from "./protocol.js";
+import { answerSummary } from "./format.js";
+import { DecideMethods, humanScope, type AnswerResult, type GetResult, type ReceiptItem } from "./protocol.js";
 import { decisionList } from "./ranking.js";
 import { readSessionTitles } from "./session-title.js";
 import { normalizeTranscript } from "./transcript.js";
@@ -15,6 +16,19 @@ import { normalizeTranscript } from "./transcript.js";
 const strict = { additionalProperties: false };
 const nonblank = Type.String({ pattern: "\\S" });
 const id = Type.String({ pattern: "^D-[0-9]+$" });
+const get = Type.Object({
+  id,
+  source: Type.Optional(Type.Object({
+    sessionKey: nonblank, agentId: Type.Optional(nonblank), toolCallId: nonblank,
+  }, strict)),
+}, strict);
+const receipt = Type.Object({
+  sessionKey: nonblank,
+  agentId: nonblank,
+  members: Type.Array(Type.Object({ id, answerRevision: Type.Integer({ minimum: 1 }) }, strict), {
+    minItems: 1, maxItems: 100,
+  }),
+}, strict);
 const op = Type.Object({ id, opId: nonblank }, strict);
 const answer = Type.Object(
   {
@@ -76,7 +90,7 @@ export function registerGatewayMethods(
           respond(false, undefined, { code, message });
         }
       },
-      { scope: "operator.admin" },
+      { scope: humanScope },
     );
   }
 
@@ -88,11 +102,30 @@ export function registerGatewayMethods(
       decisions: result.decisions.map((d) => ({ ...d, sessionTitle: title(d.source) })),
     };
   });
-  register(DecideMethods.get, Type.Object({ id }, strict), async ({ id }): Promise<GetResult> => {
+  register(DecideMethods.get, get, async ({ id, source }): Promise<GetResult> => {
     const decision = await decisions.get(id);
-    if (!decision) throw new DecisionNotFoundError(id);
+    if (!decision || (source && (
+      source.sessionKey !== decision.source.sessionKey ||
+      (source.agentId && source.agentId !== decision.source.agentId) ||
+      source.toolCallId !== decision.source.toolCallId
+    ))) throw new DecisionNotFoundError(id);
     const title = await readSessionTitles(api, [decision.source]);
     return { decision: { ...decision, sessionTitle: title(decision.source) } };
+  });
+  register(DecideMethods.receipt, receipt, async ({ sessionKey, agentId, members }): Promise<ReceiptItem[]> => {
+    const rows = await Promise.all(members.map(({ id }) => decisions.get(id)));
+    return members.map(({ id, answerRevision }, index) => {
+      const d = rows[index];
+      if (!d || d.source.sessionKey !== sessionKey || d.source.agentId !== agentId ||
+          d.source.sessionId !== rows[0]?.source.sessionId) throw new DecisionNotFoundError(id);
+      const answer = d.answer?.revision === answerRevision
+        ? d.answer : d.history.find((a) => a.revision === answerRevision);
+      if (answer?.by !== "person") throw new DecisionNotFoundError(id);
+      return {
+        id, title: d.title, answer: answerSummary(d.options, answer),
+        effects: d.effects.filter((e) => e.answerRevision === answerRevision).map((e) => e.text),
+      };
+    });
   });
   register(
     DecideMethods.answer,

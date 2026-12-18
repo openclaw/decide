@@ -218,7 +218,7 @@ export function needsRetirement(d: Decision): boolean {
   const delivery = d.delivery;
   return !!d.promptClaim || ["queued", "failed", "uncertain", "in-prompt"].includes(delivery.state) ||
     !!delivery.awaitingSettlement || (delivery.channel === "new-session" && delivery.state === "sent" &&
-      !delivery.sourceNotified && !delivery.sourceRetired);
+      !delivery.sourceNotified && !delivery.sourceRetired && delivery.sourceNotice?.state !== "undeliverable");
 }
 
 export function retire(d: Decision, reason: string, now: number): Decision | undefined {

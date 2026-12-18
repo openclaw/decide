@@ -52,6 +52,8 @@ export type EditorDraft = {
   reason: string;
 };
 
+let editorId = 0;
+
 export function editor(
   parent: HTMLElement,
   d: DecisionView,
@@ -101,6 +103,7 @@ export function editor(
     send.disabled = !answerFor(choice, own.value, true);
   }
   own.oninput = sync;
+  const group = `decide-choice-${++editorId}`;
   const radios: HTMLInputElement[] = [];
   const choices = [...d.options, "other" as const];
   function select(value: Choice) {
@@ -117,7 +120,7 @@ export function editor(
     const row = el("label", "option");
     const radio = el("input", "radio");
     radio.type = "radio";
-    radio.name = `decide-choice-${d.id}`;
+    radio.name = group;
     radio.checked = option === choice;
     radio.onchange = () => select(option);
     radios.push(radio);

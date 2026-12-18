@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { caller } from "./core-fixtures.js";
 import { events, flush } from "./event-runtime.js";
 
-test("only scheduled work captures targets; mixed batches serialize in commit order through settlement", async () => {
+test("only scheduled work captures targets; mixed batches serialize admission, not settlement", async () => {
   const { start, answer, host, calls, get, target, store } = events();
   const service = await start();
   const scope = new AsyncLocalStorage<string>();
@@ -32,7 +32,7 @@ test("only scheduled work captures targets; mixed batches serialize in commit or
   assert.equal((await get("D-2")).delivery.state, "uncertain");
   await answer("third");
   await service.fire();
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   first.settle();
   await flush();
   assert.match(calls[1].text, /D-3 /);
@@ -59,6 +59,7 @@ for (const accepted of [false, true]) {
       calls[1].accept();
       calls[1].settle();
       await flush();
+      await next.fire();
     }
     assert.match(calls[2].text, /D-2 /);
     assert.equal((await get("D-1")).delivery.state, accepted ? "uncertain" : "sent");
@@ -250,6 +251,7 @@ test("the journal checks the entire batch atomically even when a member changes 
   let invalidated = "";
   f.store.dispatches.compareAndApply = async (...args) => {
     f.store.dispatches.compareAndApply = admit;
+    assert.equal(args[2].action, "set");
     invalidated = args[2].value.idempotencyKey;
     const row = await f.get("D-2");
     const pending = await f.decisions.answer(row.id, row.revision, { kind: "close" });
@@ -272,6 +274,7 @@ for (const persisted of [false, true]) {
     const admit = f.store.dispatches.compareAndApply;
     let prepared = "";
     f.store.dispatches.compareAndApply = async (...args) => {
+      assert.equal(args[2].action, "set");
       prepared = args[2].value.idempotencyKey;
       if (persisted) await admit(...args);
       throw new Error("interrupted");
@@ -289,3 +292,178 @@ for (const persisted of [false, true]) {
     await next.stop();
   });
 }
+
+test("busy source admissions and a new session proceed while earlier turns are unsettled", async () => {
+  const f = events();
+  const service = await f.start();
+  await f.answer("running");
+  await service.fire();
+  f.calls[0].accept();
+  await flush();
+  await f.answer("queued");
+  await service.fire();
+  assert.match(f.calls[1].text, /Question queued/);
+  await f.answer("launch", "new");
+  await service.fire();
+  assert.equal(f.calls[2].options.sessionKey, "agent:main:decide-d-3");
+  assert.equal((await f.get("D-1")).delivery.awaitingSettlement, true);
+  f.calls[2].accept();
+  f.calls[2].settle();
+  await flush();
+  await service.fire();
+  assert.equal(f.calls.length, 3, "the source notification still waits for ordered admission");
+  f.calls[1].accept();
+  await flush();
+  await service.fire();
+  assert.match(f.calls[3].text, /started a new session/);
+  assert.equal(f.calls[3].options.sessionKey, caller.sessionKey);
+  assert.equal((await f.get("D-2")).delivery.awaitingSettlement, true);
+  f.calls[0].settle();
+  f.calls[1].settle();
+  f.calls[3].accept();
+  f.calls[3].settle();
+  await flush();
+  assert.equal((await f.get("D-3")).delivery.sourceNotified, true);
+  assert.equal(f.notices.length, 3);
+  await service.stop();
+});
+
+test("several admitted batches and an unaccepted one retain distinct frozen keys and payloads across restart", async () => {
+  const f = events();
+  const service = await f.start();
+  for (const i of [0, 1, 2]) {
+    await f.answer(`answer-${i}`);
+    await service.fire();
+    if (i !== 2) f.calls[i].accept();
+    await flush();
+  }
+  assert.equal((await f.store.dispatches.entries()).length, 3);
+  await service.stop();
+  const next = await f.restart();
+  await next.fire();
+  assert.equal(f.calls.length, 6);
+  for (const i of [0, 1, 2]) {
+    assert.equal(f.calls[i].options.idempotencyKey, f.calls[i + 3].options.idempotencyKey);
+    assert.equal(f.calls[i].text, f.calls[i + 3].text);
+  }
+  f.calls[5].accept();
+  f.calls[5].settle();
+  await flush();
+  assert.equal((await f.get("D-1")).delivery.state, "uncertain");
+  assert.equal((await f.get("D-2")).delivery.state, "uncertain");
+  assert.equal((await f.get("D-3")).delivery.state, "sent");
+  await f.answer("another");
+  await next.fire();
+  assert.equal((await f.store.dispatches.entries()).length, 1, "only the new batch occupies a slot");
+  await next.stop();
+});
+
+test("pending source edits do not hold launches behind the batching window", async () => {
+  const f = events();
+  const service = await f.start();
+  const editing = await f.add("editing");
+  await f.decisions.answer(editing.id, editing.revision, { kind: "close" });
+  await f.answer("ordinary");
+  await service.fire();
+  assert.equal(f.calls.length, 0);
+  await f.answer("launch", "new");
+  await service.fire();
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].options.createIfMissing, true);
+  await service.stop();
+});
+
+test("refused source admission preserves order during backoff without delaying a launch", async () => {
+  const f = events();
+  const service = await f.start();
+  await f.answer("refused");
+  await service.fire();
+  f.calls[0].refuse();
+  await flush();
+  await f.answer("next");
+  await f.answer("independent", "new");
+  await service.fire();
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[1].options.createIfMissing, true);
+  await service.fire(30_000);
+  assert.equal(f.calls[2].options.idempotencyKey, f.calls[0].options.idempotencyKey);
+  f.calls[2].accept();
+  await service.fire();
+  assert.match(f.calls[3].text, /Question next/);
+  await service.stop();
+});
+
+const archiveFailure = `SessionWorkStartError: Session "${caller.sessionKey}" is archived. Restore it before starting new work.`;
+for (const stage of ["capture", "refused", "settlement"] as const) {
+  test(`archived ${stage} is terminal for every member, including after restart`, async () => {
+    const f = events();
+    const service = await f.start();
+    await f.answer("one");
+    await f.answer("two");
+    const cause = Object.assign(new Error("Restore this session first"), {
+      name: "SessionWorkStartError", reason: "archived",
+    });
+    if (stage === "capture") f.host.capture = async () => { throw cause; };
+    await service.fire();
+    if (stage === "refused") f.calls[0].refuse("Work refused", cause);
+    if (stage === "settlement") {
+      f.calls[0].accept();
+      f.calls[0].settle("failed", archiveFailure);
+    }
+    await flush();
+    for (const id of ["D-1", "D-2"]) {
+      const { delivery } = await f.get(id);
+      assert.equal(delivery.state, "undeliverable");
+      assert.match(delivery.error!, /archived.*Restore/);
+      assert.equal(delivery.awaitingSettlement, undefined);
+    }
+    await service.fire(60_000);
+    await service.stop();
+    const next = await f.restart();
+    await next.fire(60_000);
+    assert.equal(f.calls.length, stage === "capture" ? 0 : 1);
+    assert.equal(f.warnings.length, 0);
+    assert.equal(f.notices.length, 0);
+    await next.stop();
+  });
+}
+
+test("archived source notification cannot undo or retry a successful launch", async () => {
+  const f = events();
+  const service = await f.start();
+  await f.answer("launch", "new");
+  await service.fire();
+  f.calls[0].accept();
+  f.calls[0].settle();
+  await service.fire();
+  f.calls[1].refuse(archiveFailure);
+  await service.fire(60_000);
+  assert.equal(f.calls.length, 2);
+  const { delivery } = await f.get("D-1");
+  assert.equal(delivery.state, "sent");
+  assert.equal(delivery.sourceNotice?.state, "undeliverable");
+  assert.match(delivery.sourceNotice?.error ?? "", /archived/);
+  await service.stop();
+});
+
+test("a transient refusal cannot delay a different source session", async () => {
+  const f = events();
+  const service = await f.start();
+  await f.answer("first");
+  await service.fire();
+  f.calls[0].refuse();
+  await flush();
+  const other = { ...caller, sessionKey: "agent:main:other", sessionId: "other" };
+  f.sessions.set(other.sessionKey, other.sessionId);
+  const d = await f.add("other", other);
+  const pending = await f.decisions.answer(d.id, d.revision, { kind: "close" });
+  await f.decisions.commit(d.id, pending.pending!.opId);
+  await service.fire();
+  assert.equal(f.calls[1].options.sessionKey, other.sessionKey);
+  f.calls[1].accept();
+  f.calls[1].settle();
+  await flush();
+  assert.equal((await f.get(d.id)).delivery.state, "sent");
+  assert.equal((await f.get("D-1")).delivery.state, "failed");
+  await service.stop();
+});
