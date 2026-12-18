@@ -282,3 +282,14 @@ test("transcript reads in request, anchors only mapped calls, never returns inte
     anchorFound: false,
   });
 });
+
+test("inline reads match only the originating session and exact child invocation", async () => {
+  const { request, add } = gateway();
+  const toolCallId = "tool_call:outer:decision_add:1";
+  const d = await add(toolCallId);
+  const source = { sessionKey: caller.sessionKey, agentId: caller.agentId, toolCallId };
+  assert.deepEqual(await request("decide.get", { id: d.id, source }), { decision: fallback(d) });
+  for (const patch of [{ toolCallId: "outer" }, { sessionKey: "elsewhere" }, { agentId: "other" }]) {
+    await request("decide.get", { id: d.id, source: { ...source, ...patch } }, "NOT_FOUND");
+  }
+});

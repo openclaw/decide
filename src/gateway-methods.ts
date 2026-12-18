@@ -7,7 +7,7 @@ import {
   DecisionRuleError,
   type DecisionsApi,
 } from "./decisions-api.js";
-import { DecideMethods, type AnswerResult, type GetResult } from "./protocol.js";
+import { DecideMethods, humanScope, type AnswerResult, type GetResult } from "./protocol.js";
 import { decisionList } from "./ranking.js";
 import { readSessionTitles } from "./session-title.js";
 import { normalizeTranscript } from "./transcript.js";
@@ -15,6 +15,12 @@ import { normalizeTranscript } from "./transcript.js";
 const strict = { additionalProperties: false };
 const nonblank = Type.String({ pattern: "\\S" });
 const id = Type.String({ pattern: "^D-[0-9]+$" });
+const get = Type.Object({
+  id,
+  source: Type.Optional(Type.Object({
+    sessionKey: nonblank, agentId: Type.Optional(nonblank), toolCallId: nonblank,
+  }, strict)),
+}, strict);
 const op = Type.Object({ id, opId: nonblank }, strict);
 const answer = Type.Object(
   {
@@ -76,7 +82,7 @@ export function registerGatewayMethods(
           respond(false, undefined, { code, message });
         }
       },
-      { scope: "operator.admin" },
+      { scope: humanScope },
     );
   }
 
@@ -88,9 +94,13 @@ export function registerGatewayMethods(
       decisions: result.decisions.map((d) => ({ ...d, sessionTitle: title(d.source) })),
     };
   });
-  register(DecideMethods.get, Type.Object({ id }, strict), async ({ id }): Promise<GetResult> => {
+  register(DecideMethods.get, get, async ({ id, source }): Promise<GetResult> => {
     const decision = await decisions.get(id);
-    if (!decision) throw new DecisionNotFoundError(id);
+    if (!decision || (source && (
+      source.sessionKey !== decision.source.sessionKey ||
+      (source.agentId && source.agentId !== decision.source.agentId) ||
+      source.toolCallId !== decision.source.toolCallId
+    ))) throw new DecisionNotFoundError(id);
     const title = await readSessionTitles(api, [decision.source]);
     return { decision: { ...decision, sessionTitle: title(decision.source) } };
   });

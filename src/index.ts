@@ -5,6 +5,7 @@ import { contract } from "./contract.js";
 import { createDecisions } from "./decisions.js";
 import { createDelivery } from "./delivery.js";
 import { registerGatewayMethods } from "./gateway-methods.js";
+import { decisionCard, humanScope } from "./protocol.js";
 import { registerPromptHook } from "./prompt-hook.js";
 import { createUndoService } from "./undo-service.js";
 
@@ -18,6 +19,9 @@ const entry = defineFeaturePlugin({
     decisions.onChange(({ decision }) => {
       revision += 1;
       events.emit("changed", { revision, sessionKey: decision.source.sessionKey });
+    });
+    api.session.controls.registerControlUiDescriptor({
+      ...decisionCard, surface: "inline", label: "Decision", requiredScopes: [humanScope],
     });
     registerGatewayMethods(api, { decisions });
     api.registerService(createUndoService({ decisions }));

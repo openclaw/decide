@@ -17,7 +17,8 @@
   "uiCapabilities": [
     "page",
     "navigation",
-    "panel"
+    "panel",
+    "inline"
   ],
   "controlUi": {
     "entry": "dist/control-ui/d43d7dd70b2a59f99993813a5458187a43712e72aca93362372348df8af533ab/index.js",

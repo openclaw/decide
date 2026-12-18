@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { OpenClawPluginApi, OpenClawPluginToolFactory } from "openclaw/plugin-sdk/plugin-entry";
 import { getToolPluginMetadata } from "openclaw/plugin-sdk/tool-plugin";
+import { Check } from "typebox/value";
 import plugin from "../src/index.js";
 import { caller, fixture, input } from "./core-fixtures.js";
 
@@ -13,6 +14,7 @@ function setup() {
   const events: string[] = [];
   const registrations: { factory: OpenClawPluginToolFactory; options: { names: string[]; promptGuidance: string } }[] = [];
   const hooks: string[] = [];
+  const descriptors: unknown[] = [];
   plugin.register({
     id: "decide",
     registrationMode: "full",
@@ -25,7 +27,16 @@ function setup() {
       },
     },
     agent: { events: { registerAgentEventSubscription() {} } },
-    session: { controls: { registerSessionAction() {} } },
+    session: { controls: {
+      registerSessionAction() {},
+      registerControlUiDescriptor(value: unknown) { descriptors.push(value); },
+    } },
+    inlineView(viewId: string, payload: unknown, { version, summary }: { version: number; summary: string }) {
+      return {
+        content: [{ type: "text", text: summary }],
+        details: { pluginInlineView: { pluginId: "decide", viewId, payload, version, summary } },
+      };
+    },
     registerGatewayMethod() {},
     registerService(service: { id: string; start: (ctx: object) => void }) {
       if (service.id === "decide:feature-events") {
@@ -45,7 +56,7 @@ function setup() {
     assert.deepEqual(result.map((tool) => tool.name), names);
     return result;
   }
-  return { options, tools, hooks, decisions, events };
+  return { options, tools, hooks, decisions, events, descriptors };
 }
 
 test("one named factory supplies stable system guidance; only the open-decisions prompt hook remains", () => {
@@ -61,15 +72,24 @@ test("one named factory supplies stable system guidance; only the open-decisions
   assert.equal(setup().options.promptGuidance, text);
 });
 
-test("direct tools preserve admitted identity, JSON results and change events", async () => {
-  const { tools, decisions, events } = setup();
+test("direct tools preserve admitted identity, scoped inline results and change events", async () => {
+  const { tools, decisions, events, descriptors } = setup();
+  assert.deepEqual(descriptors[0], {
+    id: "decision-card", version: 1, surface: "inline", label: "Decision", requiredScopes: ["operator.admin"],
+  });
   const [add, resolve, update] = tools({ ...caller, runId: "run" });
   const result = await add.execute(source.toolCallId, question);
-  assert.deepEqual(result.details, { id: "D-1", blocking: true, deduped: false });
-  assert.deepEqual(result.content, [{ type: "text", text: JSON.stringify(result.details) }]);
+  const summary = "D-1 · blocking: true · deduped: false. End your turn. The answer arrives as a new message.";
+  assert.deepEqual(result.details, { pluginInlineView: {
+    pluginId: "decide", viewId: "decision-card", version: 1, payload: { id: "D-1" }, summary,
+  } });
+  assert.deepEqual(result.content, [{ type: "text", text: summary }]);
+  assert.ok(Check(add.outputSchema!, result.details));
   assert.deepEqual((await decisions.get("D-1"))?.source, { ...source, runId: "run" });
   const id = "D-1";
-  await resolve.execute("settle", { id, summary: "Here" });
+  const settled = await resolve.execute("settle", { id, summary: "Here" });
+  assert.deepEqual(settled.details, { id, status: "answered" });
+  assert.deepEqual(settled.content, [{ type: "text", text: JSON.stringify(settled.details) }]);
   await update.execute("report", { id, effects: [{ text: "Done" }] });
   assert.equal((await decisions.get(id))?.effects[0].text, "Done");
   assert.deepEqual(events, ["changed", "changed", "changed"]);
@@ -94,4 +114,23 @@ test("direct tools reject invalid fields before invoking domain handlers", async
   await assert.rejects(resolve.execute("resolve", { id: "D-1" }), /decision_resolve.*summary/);
   await assert.rejects(update.execute("update", { id: "D-1", effects: [{ text: "" }] }), /decision_update.*effects\/0\/text/);
   assert.deepEqual(await decisions.list(), []);
+});
+
+test("nested Tool Search results preserve child identity, dedupe and effective blocking", async () => {
+  const { tools, decisions } = setup();
+  const [add] = tools();
+  const toolCallId = "tool_call:outer:decision_add:1";
+  for (const deduped of [false, true]) {
+    const result = await add.execute(toolCallId, { ...question, blocking: false });
+    const summary = `D-1 · blocking: false · deduped: ${deduped}. Keep working. The answer arrives as a new message.`;
+    assert.deepEqual(result.content, [{ type: "text", text: summary }]);
+    assert.ok(Check(add.outputSchema!, {
+      ...result.details as object,
+      pluginInlineViewInvocation: { pluginId: "decide", toolName: "decision_add", toolCallId },
+    }));
+  }
+  assert.equal((await decisions.get("D-1"))?.source.toolCallId, toolCallId);
+  for (let i = 2; i <= 4; i++) await add.execute(`tool_call:outer:decision_add:${i}`, question);
+  const capped = await add.execute("tool_call:outer:decision_add:5", question);
+  assert.match(JSON.stringify(capped.content), /D-5 · blocking: false · deduped: false.*blocking limit.*Keep working.*new message/);
 });
