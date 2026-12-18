@@ -63,6 +63,7 @@ export type Delivery = {
   newSessionKey?: string;
   correction?: boolean;
   replacesRevision?: number;
+  awaitingSettlement?: boolean;
   at?: number;
   error?: string;
 };

@@ -38,3 +38,14 @@ export function formatOpen(decisions: Decision[]): string {
     ...decisions.map((item) => `- ${item.id} (${item.blocking ? "blocking" : "advisory"}) ${quote(item.title)}`),
   ].join("\n");
 }
+
+export function formatNewSession(decision: Decision): string {
+  const option = decision.options.find((o) => o.id === decision.answer?.optionId);
+  if (!option) throw new Error(`${decision.id} has no selected option`);
+  return [
+    "Start the work the person selected in Decide:",
+    `- ${decision.id} ${quote(decision.title)} → ${quote(option.label)}`,
+    `Context: ${quote(decision.context)}`,
+    ...(option.detail ? [`Selected option details: ${quote(option.detail)}`] : []),
+  ].join("\n");
+}
