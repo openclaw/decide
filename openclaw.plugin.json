@@ -20,9 +20,9 @@
     "panel"
   ],
   "controlUi": {
-    "entry": "dist/control-ui/913a41dc5cca1dcc158609ccb9fd4702c357b1866f9c0d559fd5344a2170affd/index.js",
+    "entry": "dist/control-ui/d43d7dd70b2a59f99993813a5458187a43712e72aca93362372348df8af533ab/index.js",
     "styles": [
-      "dist/control-ui/913a41dc5cca1dcc158609ccb9fd4702c357b1866f9c0d559fd5344a2170affd/index.css"
+      "dist/control-ui/d43d7dd70b2a59f99993813a5458187a43712e72aca93362372348df8af533ab/index.css"
     ]
   },
   "contracts": {
