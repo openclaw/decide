@@ -149,6 +149,10 @@ Feature-contract operations with a `tool` declaration. Every handler rejects any
 
 `decision_update`: `id` and any of `effects` (to add, bound to the current answer revision), `context` (open decisions only), `withdraw` with a reason. Same same-session restriction.
 
+### 6.1 System guidance
+
+When Decide is enabled, every turn where `decision_add` is available to the agent gets a short, stable `appendSystemContext` block explaining how to use Decide: when to raise a decision (a real choice, an irreversible or costly step, a preference the agent can't infer) instead of asking in chat; options with a recommendation and irreversible options marked; blocking only when the agent can't proceed, then end the turn; settle decisions answered in conversation with `decision_resolve`; report effects and withdraw stale decisions with `decision_update`; treat changed answers as corrections. The text is identical every turn so it stays prompt-cache friendly, and it is omitted when the tool is not routable for that turn.
+
 ## 7. Lifecycle
 
 ```
