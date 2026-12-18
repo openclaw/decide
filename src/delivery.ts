@@ -1,10 +1,12 @@
 import type { OpenClawPluginApi, OpenClawPluginServiceV2 } from "openclaw/plugin-sdk/plugin-entry";
 import { DecisionConflictError, type DecisionsApi } from "./decisions-api.js";
-import { commitOrder, committed, needsEvent, startsSession, transitionBatch } from "./delivery-batch.js";
+import {
+  commitOrder, committed, dispatchDelivery, startsSession, transitionBatch, withDispatchDelivery,
+} from "./delivery-batch.js";
 import type { DispatchRecord } from "./dispatch-record.js";
-import { formatAnswers, formatNewSession } from "./format.js";
+import { formatAnswers, formatNewSession, mayRepeat } from "./format.js";
 import { needsRetirement } from "./lifecycle.js";
-import { expired, settleClaims } from "./prompt-claims.js";
+import { liveClaim, settleClaims } from "./prompt-claims.js";
 import type { Decision, DecisionSource, Delivery } from "./types.js";
 
 export type DeliveryEngine = {
@@ -14,6 +16,7 @@ export type DeliveryEngine = {
 };
 
 type Scheduler = Parameters<OpenClawPluginServiceV2["start"]>[0]["scheduler"];
+const MAX_BATCH_WAIT_MS = 10_000;
 const RETRY_MS = 30_000;
 const RETIRED = "The source session was reset or deleted.";
 // The host accepts at most 100 comparison conditions per state write.
@@ -23,27 +26,36 @@ class SessionCollision extends Error {}
 type DispatchRun = { controller: AbortController; sessionId?: string; requested?: boolean };
 
 function unfinished(d: Decision): boolean {
-  if (d.delivery.state === "undeliverable") return false;
-  const { state, awaitingSettlement, channel } = d.delivery;
-  const retry = state === "failed" || !!awaitingSettlement || !!d.delivery.preparing;
-  if (d.status === "pending") return !!d.answer && retry;
+  if (!d.answer || d.answer.by !== "person" || d.promptClaim?.answerRevision === d.answer.revision) return false;
+  const { state, awaitingSettlement, channel, preparing } = dispatchDelivery(d);
+  if (state === "undeliverable") return false;
+  const retry = state === "failed" || !!awaitingSettlement || !!preparing;
+  if (d.status === "pending") return retry;
   return committed(d) && (state === "queued" || retry || (state === "uncertain" && channel === "prompt"));
+}
+
+function frozenId(row: Decision) {
+  const { channel, batchId } = dispatchDelivery(row);
+  return channel === "event" || channel === "new-session" ? batchId : undefined;
+}
+
+function sameSource(a: Decision, b: Decision) {
+  return a.source.sessionId === b.source.sessionId && a.source.agentId === b.source.agentId;
 }
 
 function nextBatch(rows: Decision[]): Decision[] {
   const ready = rows.filter(unfinished).sort(commitOrder);
-  const frozen = ready.find((d) => d.delivery.batchId && d.delivery.channel !== "prompt");
-  if (frozen) return ready.filter((d) => d.delivery.batchId === frozen.delivery.batchId);
-  const first = ready.find((d) => committed(d) && (needsEvent(d) || startsSession(d)));
+  const frozen = ready.find(frozenId);
+  if (frozen) return ready.filter((d) => frozenId(d) === frozenId(frozen));
+  const first = ready.find(committed);
   if (!first) return [];
   if (startsSession(first)) return [first];
-  return ready.filter((d) => committed(d) && d.source.sessionId === first.source.sessionId &&
-    d.source.agentId === first.source.agentId && !startsSession(d)).slice(0, MAX_BATCH);
+  return ready.filter((d) => committed(d) && sameSource(d, first) && !startsSession(d)).slice(0, MAX_BATCH);
 }
 
 function requeue(d: Delivery): Delivery {
   return { state: "queued", answerRevision: d.answerRevision, correction: d.correction,
-    replacesRevision: d.replacesRevision, reservedSessionId: d.reservedSessionId };
+    replacesRevision: d.replacesRevision, reservedSessionId: d.reservedSessionId, ...(mayRepeat(d) ? { mayRepeat: true } : {}) };
 }
 
 async function reserveSession(api: OpenClawPluginApi, d: Decision, record: DispatchRecord) {
@@ -99,10 +111,10 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     try {
       for (const row of batch) {
         signal.throwIfAborted();
-        claimed.push(await decisions.setDelivery(row.id, row.revision, {
-          ...requeue(row.delivery), preparing: true, batchId: record.batchId, channel: record.channel,
+        claimed.push(await decisions.setDelivery(row.id, row.revision, withDispatchDelivery(row, {
+          ...requeue(dispatchDelivery(row)), preparing: true, batchId: record.batchId, channel: record.channel,
           ...(record.channel === "new-session" ? { newSessionKey: record.sessionKey, reservedSessionId: record.sessionId } : {}),
-        }));
+        })));
       }
     } catch (error) {
       if (!(error instanceof DecisionConflictError)) throw error;
@@ -112,9 +124,9 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     return claimed;
   }
 
-  async function dispatch(batch: Decision[], signal: AbortSignal) {
+  async function dispatch(batch: Decision[], run: DispatchRun, signal: AbortSignal) {
     const first = batch[0];
-    const linked = first.delivery.batchId && first.delivery.channel !== "prompt";
+    const linked = frozenId(first);
     const saved = linked ? await decisions.dispatches.read(first) : undefined;
     if (linked && !saved) {
       // Only a preparation with no admission record can safely acquire a new key.
@@ -140,7 +152,8 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       }
       if (!(await matchesSource(first.source))) return;
       signal.throwIfAborted();
-      if (!saved && !(await decisions.dispatches.admit(frozen, record))) {
+      // The journal guards members; also regroup if a different answer arrived during capture.
+      if (!saved && ((!fresh && run.requested) || !(await decisions.dispatches.admit(frozen, record)))) {
         await transitionBatch(decisions, frozen, requeue);
         return;
       }
@@ -199,20 +212,30 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         if (!checked.get(id)) continue;
         const claim = row.promptClaim;
         if (claim && scheduler) {
-          if (expired(api, claim, scheduler.now())) await settleClaims(decisions, [row], false);
-          else trackClaim(row);
+          if (liveClaim(api, claim)) trackClaim(row);
+          else await settleClaims(decisions, [row], false);
         } else if (row.delivery.state === "in-prompt" && !claim) {
-          await transitionBatch(decisions, [row], (d) => ({ ...d, state: "uncertain" }));
+          await transitionBatch(decisions, [row], (d) => ({ ...d, state: "uncertain", channel: "prompt" }));
         }
       }
       recovering.delete(sessionKey);
     }
     while (!signal.aborted) {
       run.requested = false;
-      const batch = nextBatch(await decisions.list({ sessionKey }));
-      if (!batch.length) return;
-      run.sessionId = batch[0].source.sessionId;
-      await dispatch(batch, signal);
+      const rows = await decisions.list({ sessionKey });
+      const batch = nextBatch(rows);
+      const first = batch[0];
+      if (!first || !scheduler || signal.aborted) return;
+      if (!frozenId(first) && !startsSession(first) && rows.some((d) => d.status === "pending" && sameSource(d, first))) {
+        // Commit, undo or withdrawal wakes us sooner. Don't race the undo service at commitAt.
+        const wait = (first.answer!.committedAt ?? first.answer!.at) + MAX_BATCH_WAIT_MS - scheduler.now();
+        if (wait > 0) {
+          schedule(sessionKey, wait);
+          return;
+        }
+      }
+      run.sessionId = first.source.sessionId;
+      await dispatch(batch, run, signal);
     }
   }
 
@@ -269,15 +292,15 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       if (unsubscribe) return;
       scheduler = ctx.scheduler;
       unsubscribe = decisions.onChange(({ decision, previous }) => {
-        if (decision.promptClaim && !previous?.promptClaim) trackClaim(decision);
         if (previous?.promptClaim?.context && !decision.promptClaim) {
           expiry.get(previous.promptClaim.batchId)?.();
           expiry.delete(previous.promptClaim.batchId);
         }
-        if (unfinished(decision) && decision.delivery.state === "queued" &&
-            (previous?.delivery.state !== "queued" || previous.status === "pending" || previous.answer?.revision !== decision.answer?.revision)) {
-          kick(decision.source.sessionKey);
-        }
+        const key = decision.source.sessionKey;
+        const run = running.get(key);
+        if (run && decision.status === "pending" && previous?.status !== "pending") run.requested = true;
+        if ((previous?.status === "pending" && decision.status !== "pending") ||
+            (previous?.promptClaim && !decision.promptClaim && unfinished(decision))) kick(key);
       });
       for (const row of await decisions.list()) {
         if (scheduler !== ctx.scheduler) return;

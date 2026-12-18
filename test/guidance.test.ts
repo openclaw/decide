@@ -48,7 +48,7 @@ function setup() {
   return { options, tools, hooks, decisions, events };
 }
 
-test("one named factory supplies stable system guidance; only the delivery prompt hook remains", () => {
+test("one named factory supplies stable system guidance; only the open-decisions prompt hook remains", () => {
   const { options, hooks, tools } = setup();
   assert.deepEqual(options.names, names);
   assert.deepEqual(getToolPluginMetadata(plugin)?.tools.map((t) => t.name), names);
@@ -56,6 +56,7 @@ test("one named factory supplies stable system guidance; only the delivery promp
   const text = options.promptGuidance;
   assert.ok(text.split(/\s+/).length < 170);
   assert.match(text, /Decide is a decision inbox[\s\S]*decision_add[\s\S]*decision_resolve[\s\S]*decision_update/);
+  assert.match(text, /Otherwise, keep working\. Either way, the answer arrives as a new message\./);
   tools({ ...caller, runId: "next" });
   assert.equal(setup().options.promptGuidance, text);
 });

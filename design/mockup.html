@@ -375,7 +375,7 @@ function seed(){
       {r:'agent', t:'Looking at the branch first. It\'s 40 commits behind main with two conflicts, both in the notifier config loader.'},
       {r:'dec', id:'D-10'},
       {r:'user', t:'ok continue'},
-      {r:'dlv', h:'Sent with your message', lines:['You decided D-10 → Rebase with expected-head lease']},
+      {r:'dlv', h:'Woke the agent', lines:['You decided D-10 → Rebase with expected-head lease']},
       {r:'agent', t:'Rebased and force-pushed. Rows now flow through the notifier: sign-in requests, join requests, recovery-kit uses and key alerts each produce one notification.'},
       {r:'agent', t:'The remaining question is where they go by default. Right now every configured channel would get them, including group chats, which seems loud. One call before I write the config schema:'},
       {r:'dec', id:'D-12'}]},
@@ -427,7 +427,7 @@ function seed(){
     {id:'D-10', sess:'s-a', blocking:true, urgency:2, at:ago(190), status:'resolved',
      title:'Rebase this PR onto main, or merge main in?', context:'The branch is 40 commits behind main with two conflicts.',
      options:[O('a','Rebase with expected-head lease','',{rec:true, effect:'Rebased onto main and force-pushed with lease'}),O('b','Merge main in','')],
-     res:{mode:'option', optionId:'a', by:'you', at:ago(170)}, delivery:{state:'delivered', how:'with your message', at:ago(170)}, effect:'Rebased onto main and force-pushed with lease'},
+     res:{mode:'option', optionId:'a', by:'you', at:ago(170)}, delivery:{state:'delivered', how:'woke', at:ago(170)}, effect:'Rebased onto main and force-pushed with lease'},
     {id:'D-11', sess:'s-c', blocking:true, urgency:2, at:ago(70), status:'resolved',
      title:'Run the suite on the Studio host or a Crabbox lease?', context:'The Studio is idle; a lease takes about 2 minutes to start.',
      options:[O('a','Crabbox lease','',{rec:true}),O('b','Studio host directly','')],
@@ -459,11 +459,11 @@ function shortRes(d, r){
 function defaultChoice(d){ if (S.choice[d.id] != null) return S.choice[d.id]; if (S.revising === d.id) return null; const r = d.options.find(o => o.rec); return r ? r.id : d.options[0].id; }
 function deliveryLine(d){
   const v = d.delivery; if (!v) return '';
-  if (v.state === 'queued') return 'Not sent yet. Goes with your next message in the session.';
+  if (v.state === 'queued') return 'Waiting to be sent.';
   if (v.state === 'waiting') return 'Not sent yet. Waiting for the agent to finish its current step.';
   if (v.state === 'chat') return 'Settled in the conversation.';
   if (v.state === 'none') return 'Recorded. Nothing was sent.';
-  return ({'woke':'Sent ','with your message':'Sent with your message ','started':'Started a new session '}[v.how] || 'Sent ') + age(v.at) + '.';
+  return ({'woke':'Sent ','started':'Started a new session '}[v.how] || 'Sent ') + age(v.at) + '.';
 }
 
 function resolve(d, res, revise){
@@ -510,8 +510,7 @@ function enqueue(s, d, kind){ d.kind = kind; if (!s.outbox.includes(d.id)) s.out
 function pump(s){
   if (!s.outbox.length) return;
   if (s.status === 'running'){ s.outbox.forEach(id => { D(id).delivery = {state:'waiting'}; }); return; }
-  if (s.outbox.some(id => D(id).blocking || D(id).kind === 'revise')) runTurn(s, null);
-  else s.outbox.forEach(id => { D(id).delivery = {state:'queued'}; });
+  runTurn(s, null);
 }
 function lineFor(d){
   if (d.kind === 'revise') return 'You changed ' + d.id + ': ' + d.res.revisedFrom + ' → ' + shortRes(d);
@@ -519,13 +518,13 @@ function lineFor(d){
   return 'You decided ' + d.id + ' → ' + shortRes(d);
 }
 function runTurn(s, userText){
-  const batch = s.outbox.splice(0);
+  const batch = userText ? [] : s.outbox.splice(0);
   s.status = 'running';
   if (userText) s.msgs.push({r:'user', t:userText});
   if (batch.length){
-    s.msgs.push({r:'dlv', h:userText ? 'Sent with your message' : 'Woke the agent', lines:batch.map(id => lineFor(D(id)))});
-    batch.forEach(id => { D(id).delivery = {state:'delivered', how:userText ? 'with your message' : 'woke', at:Date.now()}; });
-    log((userText ? 'turn ' : 'wake ') + s.key + ' with ' + batch.length + ' resolution' + (batch.length > 1 ? 's' : '') + ' [' + batch.join(', ') + ']');
+    s.msgs.push({r:'dlv', h:'Woke the agent', lines:batch.map(id => lineFor(D(id)))});
+    batch.forEach(id => { D(id).delivery = {state:'delivered', how:'woke', at:Date.now()}; });
+    log('wake ' + s.key + ' with ' + batch.length + ' resolution' + (batch.length > 1 ? 's' : '') + ' [' + batch.join(', ') + ']');
   } else if (userText) log('turn ' + s.key + ' (your message, nothing queued)');
   render();
   later(() => {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { dispatchDelivery } from "./delivery-batch.js";
 import type { DecisionStore } from "./store.js";
 import type { Decision } from "./types.js";
 
@@ -21,7 +22,7 @@ function slot(sessionKey: string) {
 export function dispatchJournal(store: DecisionStore) {
   async function read(row: Decision) {
     const record = await store.dispatches.lookup(slot(row.source.sessionKey));
-    return record?.batchId === row.delivery.batchId ? record : undefined;
+    return record?.batchId === dispatchDelivery(row).batchId ? record : undefined;
   }
 
   // The write is the admission boundary. A change (even change + undo) during

@@ -4,14 +4,13 @@ import { test } from "node:test";
 import { caller } from "./core-fixtures.js";
 import { events, flush } from "./event-runtime.js";
 
-test("only scheduled work captures targets; blocking batches serialize in commit order through settlement", async () => {
+test("only scheduled work captures targets; mixed batches serialize in commit order through settlement", async () => {
   const { start, answer, host, calls, get, target, store } = events();
   const service = await start();
   const scope = new AsyncLocalStorage<string>();
   const captures: unknown[] = [];
   host.capture = async () => { captures.push(scope.getStore()); };
-  await answer("first", "passive");
-  await service.fire();
+  await answer("first", "non-blocking");
   assert.equal(calls.length, 0);
   await scope.run("closed client", () => answer("second"));
   assert.equal(calls.length, 0);
@@ -92,7 +91,7 @@ for (const status of ["failed", "cancelled"] as const) {
 for (const undo of [true, false]) {
   test(`change${undo ? " and undo" : ""} before admission invalidates the entire prepared batch`, async () => {
     const { start, answer, calls, get, decisions, host } = events();
-    await answer("one", "passive");
+    await answer("one", "non-blocking");
     await answer("two");
     let oldKey = "";
     host.capture = async () => {
@@ -116,7 +115,7 @@ for (const undo of [true, false]) {
 
 test("a post-admission edit cannot shrink replay or let a late receipt settle the correction", async () => {
   const { start, answer, calls, get, decisions, restart } = events();
-  await answer("one", "passive");
+  await answer("one", "non-blocking");
   await answer("two");
   const service = await start();
   await service.fire();
@@ -246,7 +245,7 @@ test("repeated corrections reference only the answer settled in conversation and
 test("the journal checks the entire batch atomically even when a member changes during the write", async () => {
   const f = events();
   await f.answer("A");
-  await f.answer("B", "passive");
+  await f.answer("B", "non-blocking");
   const admit = f.store.dispatches.compareAndApply;
   let invalidated = "";
   f.store.dispatches.compareAndApply = async (...args) => {
@@ -269,7 +268,7 @@ for (const persisted of [false, true]) {
   test(`restart after interruption ${persisted ? "after" : "before"} the journal write never loses a member`, async () => {
     const f = events();
     await f.answer("A");
-    await f.answer("B", "passive");
+    await f.answer("B", "non-blocking");
     const admit = f.store.dispatches.compareAndApply;
     let prepared = "";
     f.store.dispatches.compareAndApply = async (...args) => {

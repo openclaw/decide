@@ -1,15 +1,15 @@
 import { isAgentLifecycleYieldedWaiting, resolveAgentRunLifecycleTerminalFacts } from "openclaw/plugin-sdk/agent-lifecycle";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import type { DecisionsApi } from "./decisions-api.js";
-import { needsEvent, startsSession } from "./delivery-batch.js";
+import { formatOpen } from "./format.js";
 import type { DeliveryEngine } from "./delivery.js";
-import { buildPrompt, settleClaims } from "./prompt-claims.js";
+import { settleClaims } from "./prompt-claims.js";
 
 export function registerPromptHook(
   api: OpenClawPluginApi,
   { decisions, delivery }: { decisions: DecisionsApi; delivery: DeliveryEngine },
 ): void {
-  // A fallback build and its terminal publication may arrive while the first claim is being persisted.
+  // Join outstanding hooks on disposal and serialize retirement with legacy settlement.
   const active = new Map<string, Promise<unknown>>();
   api.lifecycle?.onDispose?.(async () => { await Promise.allSettled(active.values()); });
   async function serialize<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -23,25 +23,14 @@ export function registerPromptHook(
   }
 
   api.on("before_prompt_build", async (_event, context) => {
-    const { agentId, sessionKey, sessionId, runId, hookInvocation } = context;
+    const { agentId, sessionKey, sessionId, hookInvocation } = context;
     if (!sessionKey || !sessionId || hookInvocation?.cacheOnly) return;
-    const assertActive = () => hookInvocation?.assertActive();
     return serialize(sessionKey, async () => {
-      assertActive();
-      const rows = (await decisions.list({ sessionKey })).filter((d) =>
+      hookInvocation?.assertActive();
+      const open = (await decisions.list({ sessionKey, status: ["open"] })).filter((d) =>
         d.source.sessionId === sessionId && (!agentId || d.source.agentId === agentId));
-      assertActive();
-      if (rows.some((d) => d.delivery.state === "queued" && (needsEvent(d) || startsSession(d)))) {
-        delivery.kick(sessionKey);
-      }
-      const result = await buildPrompt(api, decisions, rows, runId, assertActive);
-      try {
-        assertActive();
-      } catch (error) {
-        if (result.claimed) await settleClaims(decisions, result.claimed, false);
-        throw error;
-      }
-      if (result.context) return { prependContext: result.context };
+      hookInvocation?.assertActive();
+      if (open.length) return { prependContext: formatOpen(open) };
     });
   });
 

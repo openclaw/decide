@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
-import { createDecisionsWithStore } from "../src/decisions.js";
 import { createDelivery } from "../src/delivery.js";
 import { registerPromptHook } from "../src/prompt-hook.js";
 import { caller } from "./core-fixtures.js";
@@ -18,127 +17,115 @@ function setup() {
     on(name: string, hook: Hook) { hooks.set(name, hook); },
     agent: { events: { registerAgentEventSubscription({ handle }: { handle: typeof settle }) { settle = handle; } } },
   } as unknown as OpenClawPluginApi;
-  function register(decisions = f.decisions) {
-    registerPromptHook(api, { decisions, delivery: createDelivery(api, { decisions }) });
-  }
-  register();
+  registerPromptHook(api, { decisions: f.decisions, delivery: createDelivery(api, { decisions: f.decisions }) });
   async function build(runId: string, hookInvocation?: object) {
     return (await hooks.get("before_prompt_build")!({}, { ...caller, runId, hookInvocation }))?.prependContext;
   }
   const finish = (runId: string, data: object, patch = {}) => settle({ ...caller, runId, ...patch, data });
   const end = (reason: string, patch = {}) => hooks.get("session_end")!({ ...caller, reason, ...patch }, {});
-  async function both() {
-    await f.answer("passive", "passive");
-    await f.answer("started", "new");
-    const service = await f.start();
-    await service.fire();
-    f.calls[0].accept();
-    f.calls[0].settle();
-    await flush();
-    await service.stop();
+  async function claim(key: string, notice = false) {
+    const row = await f.answer(key, notice ? "new" : "non-blocking");
+    const promptClaim = { batchId: "legacy", runId: "run", expiresAt: f.now() + 60_000,
+      answerRevision: 1, context: "Previously frozen answer text" };
+    return f.decisions.setDelivery(row.id, row.revision, notice
+      ? { state: "sent", channel: "new-session", answerRevision: 1, newSessionKey: "agent:main:started" }
+      : { state: "in-prompt", channel: "prompt", answerRevision: 1, batchId: "legacy", runId: "run" }, promptClaim);
   }
-  return { ...f, build, finish, end, both, dispose: () => dispose(), handover: () => register(createDecisionsWithStore(f.store, { now: f.now })) };
+  return { ...f, build, finish, end, claim, dispose: () => dispose() };
 }
 
 const success = { phase: "end", executionSettled: true };
 
-test("claims survive handover, replay exactly, ignore attempts and settle only the matching run and session", async () => {
+test("startup batches old queued, uncertain, orphaned and abandoned prompt rows but never resends sent answers", async () => {
   const f = setup();
-  await f.both();
-  const [first, repeat] = await Promise.all([f.build("run"), f.build("run")]);
-  assert.match(first!, /passive[\s\S]*started new sessions/);
-  assert.equal(repeat, first);
-  const a = await f.get("D-1");
-  const b = await f.get("D-2");
-  assert.equal(a.promptClaim!.batchId, b.promptClaim!.batchId);
-  assert.notEqual(b.promptClaim!.batchId, b.delivery.batchId);
-  assert.equal(b.delivery.sourceNotified, undefined);
-  await f.finish("run", { phase: "error" });
-  await f.finish("run", { phase: "end" });
-  await f.finish("run", { ...success, yielded: true, livenessState: "paused", stopReason: "end_turn" });
-  await f.finish("run", success, { sessionId: "other" });
-  await f.finish("run", success, { sessionKey: "other" });
-  await f.finish("run", success, { sessionKey: undefined });
-  f.contexts.clear();
-  f.handover();
+  await f.answer("unassigned", "non-blocking");
+  for (const state of ["queued", "uncertain", "in-prompt", "sent"] as const) {
+    const row = await f.answer(state, "non-blocking");
+    await f.decisions.setDelivery(row.id, row.revision, { state, channel: "prompt", batchId: "old", answerRevision: 1 });
+  }
+  await f.claim("abandoned");
+  await f.claim("started", true);
+  assert.equal(await f.build("run"), undefined);
+  const service = await f.restart();
+  await service.fire();
+  assert.equal(f.calls.length, 1);
+  const [event] = f.calls;
+  assert.equal(event.options.presentation, "internal");
+  assert.deepEqual(event.text.match(/D-\d+/g), ["D-1", "D-2", "D-3", "D-4", "D-6", "D-7"]);
+  assert.doesNotMatch(event.text, /Previously frozen/);
+  assert.match(event.text, /started a new session: agent:main:started/);
+  assert.equal((await f.get("D-6")).promptClaim, undefined);
+  event.accept();
+  event.settle();
+  await flush();
+  assert.equal((await f.get("D-7")).delivery.sourceNotified, true);
+  assert.equal((await f.get("D-5")).delivery.channel, "prompt");
+  await service.stop();
   const next = await f.restart();
   await next.fire();
-  assert.equal(await f.build("other"), undefined);
-  await f.answer("later", "passive");
-  await f.add("open");
-  assert.equal(await f.build("run"), first);
-  await f.finish("run", success);
-  assert.equal((await f.get("D-1")).delivery.state, "sent");
-  assert.equal((await f.get("D-2")).delivery.sourceNotified, true);
-  assert.doesNotMatch((await f.build("next"))!, /D-[12] /);
+  assert.equal(f.calls.length, 1);
   await next.stop();
 });
 
-for (const phase of ["error", "end"]) {
-  test(`terminal ${phase} with cancellation releases both answers and notices`, async () => {
-    const f = setup();
-    await f.both();
-    const first = await f.build("run");
-    await f.finish("run", { phase, executionSettled: true, aborted: true });
-    assert.equal((await f.get("D-1")).delivery.state, "uncertain");
-    assert.equal((await f.get("D-2")).delivery.sourceNotified, undefined);
-    assert.equal(await f.build("new"), first);
-    await f.finish("run", success);
-    assert.equal((await f.get("D-2")).promptClaim!.runId, "new");
-  });
-}
-
-for (const at of [1, 2]) {
-  test(`hook expiring during claim ${at} rolls back every new reservation`, async () => {
-    const f = setup();
-    await f.both();
-    let count = 0;
-    const off = f.decisions.onChange(({ decision }) => { if (decision.promptClaim) count++; });
-    await assert.rejects(f.build("stale", { assertActive() { if (count >= at) throw new Error("expired"); } }), /expired/);
-    off();
-    await f.finish("stale", success);
-    assert.equal((await f.get("D-1")).promptClaim, undefined);
-    assert.equal((await f.get("D-2")).promptClaim, undefined);
-    assert.match((await f.build("valid"))!, /passive[\s\S]*started new sessions/);
-  });
-}
-
-test("recovery keeps live claims past expiry; abandoned claims become available together", async () => {
+test("a live legacy claim settles only for its matching terminal run, without injecting it again", async () => {
   const f = setup();
-  await f.both();
-  const first = await f.build("run");
-  f.clock.time = (await f.get("D-1")).promptClaim!.expiresAt;
-  let service = await f.restart();
+  const a = await f.claim("live");
+  const b = await f.claim("started", true);
+  f.contexts.set("run", "legacy");
+  const service = await f.start();
+  await service.fire(60_000);
+  assert.equal(await f.build("run"), undefined);
+  await f.finish("run", { phase: "error" });
+  await f.finish("run", { ...success, yielded: true, livenessState: "paused", stopReason: "end_turn" });
+  await f.finish("run", success, { sessionId: "other" });
+  await f.finish("run", success, { sessionKey: "other" });
+  await f.finish("other", success);
+  assert.equal((await f.get(a.id)).delivery.state, "in-prompt");
+  await f.finish("run", success);
+  assert.equal((await f.get(a.id)).delivery.state, "sent");
+  assert.equal((await f.get(b.id)).delivery.sourceNotified, true);
   await service.fire();
-  assert.equal(await f.build("other"), undefined);
-  await service.stop();
-  f.contexts.clear();
-  service = await f.restart();
-  await service.fire();
-  assert.equal((await f.get("D-1")).delivery.state, "uncertain");
-  assert.equal(await f.build("new"), first);
+  assert.equal(f.calls.length, 0);
   await service.stop();
 });
 
+for (const outcome of ["error", "cancelled", "expired"]) {
+  test(`a live legacy claim that becomes ${outcome} wakes the session by event`, async () => {
+    const f = setup();
+    await f.claim("live");
+    await f.claim("started", true);
+    f.contexts.set("run", "legacy");
+    const service = await f.start();
+    await service.fire();
+    assert.equal(f.calls.length, 0);
+    f.contexts.clear();
+    if (outcome === "expired") await service.fire(60_000);
+    else await f.finish("run", { ...success, phase: outcome === "error" ? "error" : "end", aborted: true });
+    await service.fire();
+    assert.equal(f.calls.length, 1);
+    assert.match(f.calls[0].text, /D-1 .*\n- D-2 .*started a new session/);
+    await service.stop();
+  });
+}
+
 test("a missing source retires claims instead of offering them again on recovery", async () => {
   const f = setup();
-  await f.both();
-  await f.build("run");
+  await f.claim("one");
+  await f.claim("two", true);
   f.sessions.clear();
   const service = await f.restart();
   await service.fire();
   await f.finish("run", success);
   assert.equal((await f.get("D-1")).delivery.state, "undeliverable");
   assert.equal((await f.get("D-2")).delivery.sourceRetired, true);
-  assert.equal(await f.build("new"), undefined);
+  assert.equal(f.calls.length, 0);
   await service.stop();
 });
 
 for (const reason of ["idle", "daily", "compaction", "reset", "deleted", "new"]) {
   test(`${reason} retires only the ended physical session, including accepted and in-prompt work`, async () => {
     const f = setup();
-    await f.answer("one", "passive");
-    await f.build("run");
+    await f.claim("one");
     await f.answer("two");
     const row = await f.get("D-2");
     await f.decisions.setDelivery(row.id, row.revision, { state: "sent", awaitingSettlement: true, channel: "event" });
@@ -158,28 +145,24 @@ for (const reason of ["idle", "daily", "compaction", "reset", "deleted", "new"])
   });
 }
 
-test("a correction cannot rewrite an in-flight prompt, and its receipt is not the old run's", async () => {
+test("a late legacy terminal event cannot settle a correction", async () => {
   const f = setup();
-  await f.answer("original", "passive");
-  const context = await f.build("run");
-  const row = await f.get("D-1");
+  const row = await f.claim("original");
   const change = await f.decisions.answer(row.id, row.revision, { kind: "text", text: "updated" });
   const replacement = await f.decisions.commit(row.id, change.pending!.opId);
   assert.equal(replacement.delivery.correction, true);
-  f.handover();
-  assert.equal(await f.build("run"), context);
   await f.finish("run", success);
   assert.deepEqual((await f.get(row.id)).delivery, replacement.delivery);
   assert.equal((await f.get(row.id)).promptClaim, undefined);
 });
 
-test("disposal joins a pending prompt write before a new generation replays the claim", async () => {
+test("disposal joins an outstanding open-decision read", async () => {
   const f = setup();
-  await f.answer("original", "passive");
+  await f.add("open");
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  const setDelivery = f.decisions.setDelivery;
-  f.decisions.setDelivery = async (...args) => { await gate; return setDelivery(...args); };
+  const list = f.decisions.list;
+  f.decisions.list = async (...args) => { await gate; return list(...args); };
   const building = f.build("run");
   await flush();
   let disposed = false;
@@ -187,9 +170,24 @@ test("disposal joins a pending prompt write before a new generation replays the 
   await flush();
   assert.equal(disposed, false);
   release();
-  const context = await building;
+  assert.match((await building)!, /D-1/);
   await disposing;
-  f.handover();
-  assert.equal(await f.build("run"), context);
-  assert.equal(await f.build("other"), undefined);
+});
+
+test("a legacy claim from a yielded turn is resent once, marked as a possible repeat", async () => {
+  const f = setup();
+  await f.claim("yielded");
+  await f.answer("fresh", "non-blocking");
+  await f.finish("run", { ...success, yielded: true, livenessState: "paused", stopReason: "end_turn" });
+  const service = await f.restart();
+  await service.fire();
+  assert.equal(f.calls.length, 1);
+  const lines = f.calls[0].text.split("\n");
+  assert.match(lines.find((line) => line.startsWith("- D-1"))!, /may have reached you in an earlier turn/);
+  assert.doesNotMatch(lines.find((line) => line.startsWith("- D-2"))!, /earlier turn/);
+  f.calls[0].accept();
+  f.calls[0].settle();
+  await flush();
+  assert.equal((await f.get("D-1")).delivery.state, "sent");
+  await service.stop();
 });

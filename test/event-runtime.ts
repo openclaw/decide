@@ -95,7 +95,7 @@ export function events() {
     const fire = async (advance = 0) => { f.clock.time += advance; jobs.fire(); await flush(); };
     return { ...jobs, engine, fire, stop: () => engine.service.stop!(jobs.ctx) };
   }
-  async function answer(key: string, kind: "blocking" | "passive" | "new" = "blocking") {
+  async function answer(key: string, kind: "blocking" | "non-blocking" | "new" = "blocking") {
     const row = await f.add(key, caller, { blocking: kind === "blocking", title: `Question ${key}?`,
       options: [{ id: "yes", label: "Proceed", startsSession: kind === "new" }, { id: "no", label: "Stop" }] });
     const change = await f.decisions.answer(row.id, 1, { kind: "option", optionId: "yes" });

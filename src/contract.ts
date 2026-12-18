@@ -19,7 +19,7 @@ export const contract = defineFeatureContract({
     add: {
       kind: "action",
       description:
-        "Ask the person for a decision. Use only when you need their judgment. Give 2-6 real options and mark your recommendation. If blocking is true, end your turn after calling this; the answer arrives as a new message.",
+        "Ask the person for a decision. Use only when you need their judgment. Give 2-6 real options and mark your recommendation. If the result confirms blocking, end your turn. Otherwise, keep working. Either way, the answer arrives as a new message.",
       input: Type.Object(
         {
           title: Type.String({ minLength: 3, maxLength: 200, description: "The question, one sentence." }),

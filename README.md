@@ -9,7 +9,7 @@ Status: prototype. See [SPEC.md](SPEC.md) for the design and [design/mockup.html
 - **Agent tools:** `decision_add` (ask, with options and a recommendation), `decision_resolve` (settled in conversation), `decision_update` (report effects or withdraw). Tool guidance is added to the system prompt only when these tools are callable.
 - **Decide page:** open and done decisions, ranked by whether an agent is waiting, with a read-only excerpt of the conversation that raised each one. Page state lives in the URL (`p.view`, `p.decision`, `p.conversation`).
 - **Session panel:** a session's open decisions beside its chat.
-- **Delivery:** blocking answers wake the session; other answers arrive with its next turn. Answers have a 4-second undo window. Changed answers are sent as corrections. Some options start a new session.
+- **Delivery:** every answer, close, or correction starts a turn or queues a follow-up if the agent is busy. Answers with overlapping 4-second undo windows are sent together. Some options start a new session and notify the session that asked.
 
 ## Build and install
 

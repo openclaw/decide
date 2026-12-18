@@ -112,14 +112,6 @@ export function settledAction(d: DecisionView) {
 
 export function delivery(d: DecisionView) {
   if (startedSession(d)) return "This answer started its own session. Make changes there.";
-  if (
-    d.delivery.state === "queued" &&
-    !d.blocking &&
-    !d.delivery.correction &&
-    !startsSession(d)
-  ) {
-    return "Waiting for the agent’s next turn.";
-  }
   return states[d.delivery.state];
 }
 
