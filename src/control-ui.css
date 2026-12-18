@@ -1,1 +1,159 @@
-.decide-page { padding: 24px; color: var(--text); }
+.decide-page, .decide-panel {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  gap: 12px;
+  color: var(--text);
+  font: 14px/1.5 var(--font-body);
+  overflow-wrap: anywhere;
+  outline: none;
+  container-type: inline-size;
+}
+.decide-page {
+  height: calc(var(--shell-content-height, 100dvh) - var(--shell-dock-reserve-bottom, 0px) - 48px);
+  max-height: 100%;
+  padding: 4px;
+}
+:is(.decide-page, .decide-panel), :is(.decide-page, .decide-panel) * { box-sizing: border-box; }
+:is(.decide-page, .decide-panel) [hidden] { display: none; }
+:is(.decide-page, .decide-panel) :is(button, textarea, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:is(.decide-page, .decide-panel) button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+:is(.decide-page, .decide-panel) button:disabled { opacity: .5; cursor: default; }
+:is(.decide-page, .decide-panel) .decide-button {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 6px 12px;
+}
+:is(.decide-page, .decide-panel) .decide-button:hover { border-color: var(--border-hover); }
+.decide-page .decide-primary {
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  padding: 7px 18px;
+  font-weight: 600;
+}
+.decide-page .decide-primary:enabled:hover { background: var(--accent-hover); }
+:is(.decide-page, .decide-panel) .decide-link { color: var(--muted); }
+:is(.decide-page, .decide-panel) .decide-link:hover { color: var(--text-strong); text-decoration: underline; }
+.decide-sub { display: block; font-size: 12.5px; color: var(--muted); }
+.decide-bar, .decide-tabs, .decide-meta, .decide-footer, .decide-actions,
+.decide-conversation-head, .decide-conversation-foot, .decide-banner, .decide-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.decide-tabs { gap: 18px; }
+.decide-tabs .decide-tab { padding: 4px 0; color: var(--muted); font-size: 15px; border-bottom: 2px solid transparent; }
+.decide-tabs .decide-tab[aria-pressed="true"] { border-color: var(--accent); color: var(--text-strong); font-weight: 600; }
+.decide-count { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.decide-bar .decide-link { padding: 4px 10px; }
+.decide-frame {
+  display: grid;
+  grid-template-columns: clamp(235px, 29%, 320px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.decide-frame.decide-expanded { grid-template-columns: clamp(240px, 23%, 300px) minmax(400px, 640px) minmax(330px, 1fr); }
+.decide-list, .decide-detail, .decide-excerpt, .decide-panel-list { overflow: auto; min-height: 0; min-width: 0; overscroll-behavior: contain; }
+.decide-list { border-right: 1px solid var(--border); }
+.decide-caption, .decide-panel-heading { color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+.decide-list .decide-caption { padding: 16px 18px 6px; }
+.decide-list .decide-row { display: block; width: 100%; text-align: left; padding: 11px 18px; border-left: 2px solid transparent; }
+.decide-list .decide-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.decide-list .decide-row[aria-current] { background: var(--accent-subtle); border-left-color: var(--accent); }
+.decide-row-title, .decide-quick .decide-question { color: var(--text-strong); font-weight: 500; line-height: 1.35; }
+.decide-row-title { display: block; }
+.decide-row .decide-sub, .decide-conversation-title .decide-sub, .decide-destination { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.decide-row .decide-sub, .decide-option-copy .decide-sub { margin-top: 3px; }
+.decide-article { padding: 28px 32px 40px; max-width: 720px; }
+.decide-meta { flex-wrap: wrap; font-size: 12.5px; }
+.decide-meta .decide-link[aria-expanded="true"], .decide-rec { color: var(--accent); }
+.decide-title { font-size: 21px; line-height: 1.3; margin: 8px 0 10px; color: var(--text-strong); font-weight: 600; }
+.decide-context { margin: 0; line-height: 1.6; white-space: pre-wrap; }
+.decide-options { margin-top: 22px; display: flex; flex-direction: column; gap: 8px; }
+.decide-option { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.decide-option:hover { border-color: var(--border-strong); }
+.decide-option:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.decide-option .decide-radio { appearance: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border-strong); flex: none; margin: 2px 0 0; padding: 0; cursor: pointer; }
+.decide-option .decide-radio:checked { border: 5px solid var(--accent); }
+.decide-option-copy { flex: 1; min-width: 0; }
+.decide-option-label { font-weight: 500; color: var(--text-strong); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.decide-rec { font-size: 12px; }
+.decide-warning, .decide-waiting { color: var(--danger); }
+.decide-key { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.decide-text { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; resize: vertical; min-height: 76px; }
+.decide-footer, .decide-editor > .decide-button { margin-top: 20px; flex-wrap: wrap; }
+.decide-actions { justify-content: start; gap: 8px; }
+.decide-closing, .decide-settled { display: grid; gap: 8px; margin-top: 18px; padding: 16px 18px; border-radius: 10px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.decide-answer { font-size: 16px; font-weight: 500; color: var(--text-strong); white-space: pre-wrap; }
+.decide-effect { font-size: 13px; }
+.decide-notice, .decide-banner { padding: 11px 14px; border-radius: 10px; font-size: 13.5px; border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.decide-notice { margin-top: 18px; }
+.decide-empty { padding: 80px 20px; color: var(--muted); text-align: center; }
+.decide-conversation { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--border); background: color-mix(in srgb, var(--text) 2.5%, var(--card)); }
+.decide-conversation-head { padding: 14px 20px; border-bottom: 1px solid var(--border); }
+.decide-conversation-title { min-width: 0; }
+.decide-heading { font-size: 13px; color: var(--text-strong); }
+.decide-conversation-head .decide-link { font-size: 18px; padding: 2px 6px; }
+.decide-excerpt { position: relative; flex: 1; padding: 20px 24px; }
+.decide-messages { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; }
+.decide-user { align-self: flex-end; max-width: 80%; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.decide-agent { align-self: flex-start; max-width: 92%; }
+.decide-gap, .decide-delivery { font-size: 12.5px; color: var(--muted); }
+.decide-delivery { text-align: center; }
+.decide-asked { border-left: 2px solid var(--border-strong); border-radius: 0 8px 8px 0; padding: 6px 12px; }
+.decide-anchor { border-left-color: var(--accent); background: var(--accent-subtle); }
+.decide-conversation-foot { padding: 10px 20px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); }
+.decide-frame:not(.decide-expanded) .decide-conversation { position: absolute; inset: 0 0 0 auto; z-index: 1; width: min(460px, calc(100% - clamp(235px, 29%, 320px))); background: var(--card); box-shadow: var(--shadow-md); }
+@media (prefers-reduced-motion: no-preference) {
+  .decide-frame:not(.decide-expanded) .decide-conversation { animation: decide-slide 150ms ease-out; }
+  @keyframes decide-slide { from { transform: translateX(100%); } }
+}
+.decide-shortcuts { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; font-size: 13px; box-shadow: var(--shadow-md); }
+.decide-shortcuts[open] { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; }
+.decide-shortcuts .decide-link { justify-self: end; }
+.decide-strips { display: flex; flex-direction: column; gap: 4px; align-items: center; max-height: 35%; overflow: auto; flex: none; }
+.decide-strips:empty { display: none; }
+.decide-strip { background: var(--text-strong); color: var(--bg); padding: 9px 14px; border-radius: 10px; font-size: 13.5px; gap: 8px; max-width: 100%; }
+.decide-strips .decide-strip .decide-link, .decide-strips .decide-strip .decide-link:hover { font-weight: 600; text-decoration: underline; color: inherit; flex: none; }
+.decide-seconds { font-variant-numeric: tabular-nums; }
+.decide-panel-list { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+.decide-quick, .decide-quick-choices { display: grid; gap: 6px; }
+.decide-quick .decide-question, .decide-decided .decide-past { text-align: left; }
+.decide-quick .decide-question:hover, .decide-decided .decide-past:hover { text-decoration: underline; }
+.decide-waiting { font-size: 12px; }
+.decide-quick-choices .decide-button { padding: 6px 10px; text-align: left; font-size: 13px; }
+.decide-quick-choices .decide-recommended { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.decide-decided summary { display: list-item; cursor: pointer; }
+.decide-decided .decide-past { display: block; margin-top: 10px; font-size: 13px; }
+@container (width < 632px) {
+  .decide-frame { grid-template-columns: minmax(0, 1fr); }
+  .decide-frame:not(.decide-expanded) .decide-conversation { width: 100%; }
+  .decide-article { padding: 18px; }
+  .decide-article > .decide-link { margin-bottom: 12px; }
+  .decide-list { border: 0; }
+}
