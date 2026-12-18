@@ -5,6 +5,9 @@ import { DECISION_STORE_CAPACITY, type Decision } from "./types.js";
 export type KeyedStore<T> = {
   lookup(key: string): Promise<T | undefined>;
   entries(): Promise<Array<{ value: T }>>;
+  entriesInKeyRange(range: {
+    keyStartInclusive: string; keyEndExclusive: string; limit: number;
+  }): Promise<Array<{ value: T }>>;
   observe(key: string): Promise<{ value: T | undefined; comparison: string }>;
   compareAndApply(
     key: string,

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { dispatchDelivery } from "./delivery-batch.js";
 import type { DecisionStore } from "./store.js";
-import type { Decision } from "./types.js";
+import { DECISION_STORE_CAPACITY, type Decision } from "./types.js";
 
 /** Each outstanding batch retains its own frozen payload until settlement. */
 export type DispatchRecord = {
   batchId: string;
+  admissionSequence: number;
   idempotencyKey: string;
   members: { id: string; answerRevision: number }[];
   text: string;
@@ -15,13 +16,27 @@ export type DispatchRecord = {
   channel: "event" | "new-session";
 };
 
+function prefix(sessionKey: string) {
+  return createHash("sha256").update(sessionKey).digest("hex");
+}
+
 function slot(row: Decision) {
   const index = dispatchDelivery(row).journalSlot ?? 0;
-  const key = createHash("sha256").update(row.source.sessionKey).digest("hex");
+  const key = prefix(row.source.sessionKey);
   return index ? `${key}:${index}` : key;
 }
 
 export function dispatchJournal(store: DecisionStore) {
+  // Slot zero is the bare hash. All other keys are the same hash followed by :N.
+  async function list(sessionKey: string) {
+    const key = prefix(sessionKey);
+    const entries = await store.dispatches.entriesInKeyRange({
+      keyStartInclusive: key, keyEndExclusive: `${key};`, limit: DECISION_STORE_CAPACITY,
+    });
+    return entries.map(({ value }) => value)
+      .sort((a, b) => (a.admissionSequence ?? 0) - (b.admissionSequence ?? 0));
+  }
+
   async function read(row: Decision) {
     const record = await store.dispatches.lookup(slot(row));
     return record?.batchId === dispatchDelivery(row).batchId ? record : undefined;
@@ -43,5 +58,5 @@ export function dispatchJournal(store: DecisionStore) {
       { operation: "update", action: "set", value: record }, { conditions });
     return result.status === "applied";
   }
-  return { read, admit };
+  return { list, read, admit };
 }

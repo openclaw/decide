@@ -12,6 +12,10 @@ function memoryNamespace<T>(capacity: number, versionOf?: (key: string) => strin
     async entries() {
       return Array.from(rows.values(), ({ value }) => ({ value: structuredClone(value) }));
     },
+    async entriesInKeyRange({ keyStartInclusive, keyEndExclusive, limit }) {
+      return [...rows.keys()].filter((key) => key >= keyStartInclusive && key < keyEndExclusive)
+        .sort().slice(0, limit).map((key) => ({ value: structuredClone(rows.get(key)!.value) }));
+    },
     async observe(key) {
       const row = rows.get(key);
       return { value: structuredClone(row?.value), comparison: row?.comparison ?? "absent" };

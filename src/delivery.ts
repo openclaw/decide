@@ -78,15 +78,17 @@ function sameSource(a: Decision, b: Decision) {
   return a.source.sessionId === b.source.sessionId && a.source.agentId === b.source.agentId;
 }
 
-function nextBatch(rows: Decision[], sourceBlocked: boolean, retries: Set<string>): Decision[] {
+function nextBatch(
+  rows: Decision[], journal: DispatchRecord[], sourceBlocked: boolean, retries: Set<string>,
+): Decision[] {
   const ready = rows.filter(unfinished).sort(commitOrder);
   const launch = ready.find((d) => startsSession(d) && !retries.has(frozenId(d) ?? ""));
   if (launch) return [launch];
   if (sourceBlocked) return [];
   const source = ready.filter((d) => !startsSession(d));
-  const frozen = source.find(frozenId);
-  if (frozen) {
-    const id = frozenId(frozen)!;
+  const linked = new Set(source.map(frozenId));
+  const id = journal.find((record) => linked.has(record.batchId))?.batchId ?? [...linked].find(Boolean);
+  if (id) {
     return retries.has(id) ? [] : source.filter((d) => frozenId(d) === id);
   }
   const first = source.find(committed);
@@ -115,14 +117,14 @@ async function reserveSession(api: OpenClawPluginApi, d: Decision, record: Dispa
   });
 }
 
-function freeze(batch: Decision[]): DispatchRecord {
+function freeze(batch: Decision[], admissionSequence: number): DispatchRecord {
   const first = batch[0];
   const fresh = startsSession(first);
   const batchId = crypto.randomUUID();
   const suffix = first.answer!.revision === 1 ? "" : `-r${first.answer!.revision}`;
   const { agentId, sessionKey, sessionId } = first.source;
   return {
-    batchId, idempotencyKey: `decide:${batchId}`, agentId,
+    batchId, admissionSequence, idempotencyKey: `decide:${batchId}`, agentId,
     members: batch.map((d) => ({ id: d.id, answerRevision: d.answer!.revision })),
     channel: fresh ? "new-session" : "event",
     sessionKey: fresh ? `agent:${agentId}:decide-${first.id.toLowerCase()}${suffix}` : sessionKey,
@@ -165,10 +167,12 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     return claimed;
   }
 
-  async function dispatch(batch: Decision[], journalSlot: number, run: DispatchRun, signal: AbortSignal) {
+  async function dispatch(
+    batch: Decision[], journal: DispatchRecord[], journalSlot: number, run: DispatchRun, signal: AbortSignal,
+  ) {
     const first = batch[0];
     const linked = frozenId(first);
-    const saved = linked ? await decisions.dispatches.read(first) : undefined;
+    const saved = journal.find((record) => record.batchId === linked);
     if (linked && !saved) {
       // Only a preparation with no admission record can safely acquire a new key.
       await transitionBatch(decisions, batch, (d) => d.preparing ? requeue(d) : {
@@ -176,7 +180,9 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       });
       return;
     }
-    const record = saved ?? freeze(batch);
+    // The single source drain assigns the sequence at admission. Reusing a slot
+    // always writes a higher sequence, preserving the high-water mark on restart.
+    const record = saved ?? freeze(batch, (journal.at(-1)?.admissionSequence ?? 0) + 1);
     const frozen = saved ? batch : await prepare(batch, record, journalSlot, signal);
     if (!frozen.length) return;
     const { agentId, sessionKey, sessionId, channel, text, idempotencyKey } = record;
@@ -313,8 +319,8 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       // A settlement may complete while list() is reading an older snapshot.
       const busy = new Set(inFlight.keys());
       const blocked = [...inFlight.values()].some((f) => f.admitting && f.source.sessionKey === sessionKey);
-      const rows = await decisions.list({ sessionKey });
-      const batch = nextBatch(rows.filter((d) => !busy.has(frozenId(d) ?? "")), blocked, retries);
+      const [rows, journal] = await Promise.all([decisions.list({ sessionKey }), decisions.dispatches.list(sessionKey)]);
+      const batch = nextBatch(rows.filter((d) => !busy.has(frozenId(d) ?? "")), journal, blocked, retries);
       const first = batch[0];
       if (!first || !scheduler || signal.aborted) return;
       if (!frozenId(first) && !startsSession(first) && rows.some((d) => d.status === "pending" && sameSource(d, first))) {
@@ -326,7 +332,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         }
       }
       run.sessionId = first.source.sessionId;
-      await dispatch(batch, freeSlot(rows), run, signal);
+      await dispatch(batch, journal, freeSlot(rows), run, signal);
     }
   }
 
