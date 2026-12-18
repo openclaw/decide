@@ -16,6 +16,12 @@
     "navigation",
     "panel"
   ],
+  "controlUi": {
+    "entry": "dist/control-ui/04c4097c18d10a9f397af514d5e43b44731676677508d3fa02f9b0a3c55f4fd2/index.js",
+    "styles": [
+      "dist/control-ui/04c4097c18d10a9f397af514d5e43b44731676677508d3fa02f9b0a3c55f4fd2/index.css"
+    ]
+  },
   "contracts": {
     "tools": [
       "decision_add",
@@ -24,12 +30,6 @@
     ],
     "conversationAccess": [
       "read"
-    ]
-  },
-  "controlUi": {
-    "entry": "dist/control-ui/8ad5a035f41a52eb29ccb86001443a8f913d458f30e00244a708828b3fd3c65d/index.js",
-    "styles": [
-      "dist/control-ui/8ad5a035f41a52eb29ccb86001443a8f913d458f30e00244a708828b3fd3c65d/index.css"
     ]
   }
 }
