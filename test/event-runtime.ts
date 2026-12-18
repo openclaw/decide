@@ -5,6 +5,7 @@ import { caller, fixture } from "./core-fixtures.js";
 import { scheduled } from "./scheduler.js";
 
 type Options = Parameters<OpenClawPluginApi["runtime"]["system"]["enqueueSessionEvent"]>[1];
+type Notice = Parameters<OpenClawPluginApi["runtime"]["system"]["postSessionNotice"]>[0];
 type Outcome = { status: "completed" | "cancelled" | "failed"; executionStarted: boolean; previouslyCommitted?: true };
 export const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -20,6 +21,8 @@ export function events() {
   const recorded = new Set<string>();
   const pending = new Set<string>();
   const target = Object.freeze({});
+  const notices: Notice[] = [];
+  const warnings: string[] = [];
   const calls: Array<{
     text: string; options: Options;
     accept: () => void; refuse: () => void;
@@ -32,7 +35,7 @@ export function events() {
       getRunContext({ runId }: { runId: string }) { return contexts.get(runId); },
       setRunContext({ runId, value }: { runId: string; value: string }) { contexts.set(runId, value); return true; },
     },
-    config: {}, logger: { warn() {} },
+    config: {}, logger: { warn(text: string) { warnings.push(text); } },
     runtime: {
       agent: { session: {
         resolveStorePath() { return "local"; },
@@ -49,6 +52,10 @@ export function events() {
         async captureSessionGeneration({ sessionKey }: { sessionKey: string }) {
           const sessionId = sessions.get(sessionKey);
           return sessionId ? { sessionId } : undefined;
+        },
+        async postSessionNotice(params: Notice) {
+          notices.push(params);
+          return { status: "posted", delivered: false };
         },
         async captureSessionEventTarget() { await host.capture(); return target; },
         enqueueSessionEvent(text: string, options: Options) {
@@ -104,5 +111,5 @@ export function events() {
   }
   const restart = () => start(createDecisionsWithStore(f.store, { now: f.now }));
   const get = async (id: string) => (await f.decisions.get(id))!;
-  return { ...f, get, start, restart, answer, sessions, calls, host, target, api, contexts };
+  return { ...f, get, start, restart, answer, sessions, calls, notices, warnings, host, target, api, contexts };
 }

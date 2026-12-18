@@ -7,6 +7,7 @@ import type { DispatchRecord } from "./dispatch-record.js";
 import { formatAnswers, formatNewSession, mayRepeat } from "./format.js";
 import { needsRetirement } from "./lifecycle.js";
 import { liveClaim, settleClaims } from "./prompt-claims.js";
+import { postReceipt } from "./receipt.js";
 import type { Decision, DecisionSource, Delivery } from "./types.js";
 
 export type DeliveryEngine = {
@@ -99,11 +100,10 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
   let scheduler: Scheduler | undefined;
   let unsubscribe: (() => void) | undefined;
 
-  async function matchesSource({ agentId, sessionKey, sessionId }: DecisionSource) {
+  async function captureSource({ agentId, sessionKey, sessionId }: DecisionSource) {
     const generation = await system.captureSessionGeneration({ agentId, sessionKey });
-    if (generation?.sessionId === sessionId) return true;
+    if (generation?.sessionId === sessionId) return generation;
     await decisions.retireSession(sessionKey, sessionId, RETIRED);
-    return false;
   }
 
   async function prepare(batch: Decision[], record: DispatchRecord, signal: AbortSignal) {
@@ -143,14 +143,15 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     let admitted = !!saved;
     try {
       signal.throwIfAborted();
-      if (!(await matchesSource(first.source))) return;
+      if (!(await captureSource(first.source))) return;
       if (fresh && !saved) await reserveSession(api, first, record);
       const expectedTarget = await system.captureSessionEventTarget(agentId, sessionKey);
       if (fresh) {
         const generation = await system.captureSessionGeneration({ agentId, sessionKey });
         if (generation?.sessionId !== sessionId) throw new SessionCollision("The new session changed before delivery.");
       }
-      if (!(await matchesSource(first.source))) return;
+      const generation = await captureSource(first.source);
+      if (!generation) return;
       signal.throwIfAborted();
       // The journal guards members; also regroup if a different answer arrived during capture.
       if (!saved && ((!fresh && run.requested) || !(await decisions.dispatches.admit(frozen, record)))) {
@@ -183,6 +184,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
           state: "uncertain", error: "Input recorded; execution could not be confirmed.",
         }),
       }));
+      if (!fresh && outcome.executionStarted) void postReceipt(api, generation, record);
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof SessionCollision) {
@@ -208,7 +210,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         signal.throwIfAborted();
         if (!needsRetirement(row)) continue;
         const id = row.source.sessionId;
-        if (!checked.has(id)) checked.set(id, await matchesSource(row.source));
+        if (!checked.has(id)) checked.set(id, Boolean(await captureSource(row.source)));
         if (!checked.get(id)) continue;
         const claim = row.promptClaim;
         if (claim && scheduler) {

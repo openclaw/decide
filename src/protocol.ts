@@ -1,6 +1,7 @@
 import type { AnswerInput, Decision, DecisionId } from "./types.js";
 
 export const humanScope = "operator.admin";
+export const decisionReceipt = { id: "decision-receipt", version: 1 } as const;
 export const decisionCard = { id: "decision-card", version: 1 } as const;
 
 /** Gateway methods the Decide page calls with host.request. All require operator.admin. */
