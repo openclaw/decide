@@ -6,6 +6,8 @@ import {
   type AnswerParams,
   type AnswerResult,
   type DecisionView,
+  type GetParams,
+  type GetResult,
   type ListParams,
   type ListResult,
   type UndoResult,
@@ -41,9 +43,10 @@ export function mountSurface(
   context: ControlUiViewContext<unknown>,
   create: (root: HTMLElement, actions: Actions) => Content,
   sessionKey?: string,
+  card?: GetParams,
 ) {
   const { host, signal } = context;
-  const root = el("section", sessionKey === undefined ? "page" : "panel");
+  const root = el("section", card ? "inline" : sessionKey === undefined ? "page" : "panel");
   root.tabIndex = -1;
   const full = el("div", "banner", "Decide is full. Clear old decisions before adding more.");
   const error = el("div", "banner");
@@ -195,21 +198,29 @@ export function mountSurface(
     }
   }
 
-  async function refresh() {
-    window.clearTimeout(debounce);
-    if (!active() || writing) return;
-    const token = ++generation;
+  async function load() {
+    if (card) {
+      const { decision } = await host.request<GetResult>(DecideMethods.get, card);
+      return { rows: [decision], storeFull: false };
+    }
     const list = (view: Tab) => {
       const params: ListParams = sessionKey === undefined ? { view } : { view, sessionKey };
       return host.request<ListResult>(DecideMethods.list, params);
     };
+    const [open, done] = await Promise.all([list("open"), list("done")]);
+    return { rows: [...open.decisions, ...done.decisions], storeFull: open.storeFull || done.storeFull };
+  }
+
+  async function refresh() {
+    window.clearTimeout(debounce);
+    if (!active() || writing) return;
+    const token = ++generation;
     try {
-      const [open, done] = await Promise.all([list("open"), list("done")]);
+      const { rows, storeFull } = await load();
       if (!active() || generation !== token) return;
       loading.hidden = true;
       if (loadError) error.hidden = true;
-      full.hidden = !open.storeFull && !done.storeFull;
-      const rows = [...open.decisions, ...done.decisions];
+      full.hidden = !storeFull;
       const stillSending = data.pending.filter(
         (d) => d.pending!.commitAt > Date.now() && !rows.some((r) => r.id === d.id),
       );
