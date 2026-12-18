@@ -1,3 +1,4 @@
+import { answerSummary } from "../format.js";
 import type { DecisionView, TranscriptResult } from "../protocol.js";
 import { fallbackTitle } from "../session-title.js";
 import { matchesAnchor } from "../transcript.js";
@@ -72,10 +73,7 @@ export function summary(d: DecisionView) {
   const a = d.answer;
   if (d.status === "withdrawn") return d.withdrawnReason || "Withdrawn";
   if (!a) return "No answer";
-  if (a.kind === "close")
-    return a.text ? `Closed without answering: ${a.text}` : "Closed without answering";
-  if (a.kind === "text") return a.text || "No answer";
-  return d.options.find((o) => o.id === a.optionId)?.label ?? "Selected an option";
+  return answerSummary(d.options, a);
 }
 
 const states: Record<DeliveryState, string> = {

@@ -8,6 +8,7 @@ export const decisionCard = { id: "decision-card", version: 1 } as const;
 export const DecideMethods = {
   list: "decide.list",
   get: "decide.get",
+  receipt: "decide.receipt",
   answer: "decide.answer",
   undo: "decide.undo",
   commitNow: "decide.commitNow",
@@ -26,6 +27,7 @@ export type GetParams = {
   source?: { sessionKey: string; agentId?: string; toolCallId: string };
 };
 export type GetResult = { decision: DecisionView };
+export type ReceiptItem = { id: string; title: string; answer: string; effects: string[] };
 
 /** Used for first answers and for changes; the server decides which from the current status. */
 export type AnswerParams = { id: DecisionId; expectedRevision: number; answer: AnswerInput };

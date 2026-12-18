@@ -77,6 +77,9 @@ test("direct tools preserve admitted identity, scoped inline results and change 
   assert.deepEqual(descriptors[0], {
     id: "decision-card", version: 1, surface: "inline", label: "Decision", requiredScopes: ["operator.admin"],
   });
+  assert.deepEqual(descriptors[1], {
+    id: "decision-receipt", version: 1, surface: "inline", label: "Decision receipt", requiredScopes: ["operator.admin"],
+  });
   const [add, resolve, update] = tools({ ...caller, runId: "run" });
   const result = await add.execute(source.toolCallId, question);
   const summary = "D-1 · blocking: true · deduped: false. End your turn. The answer arrives as a new message.";

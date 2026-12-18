@@ -293,3 +293,26 @@ test("inline reads match only the originating session and exact child invocation
     await request("decide.get", { id: d.id, source: { ...source, ...patch } }, "NOT_FOUND");
   }
 });
+
+test("receipt reads bind committed revisions to one source and project only their live effects", async () => {
+  const { request, add, decisions } = gateway();
+  const d = await add();
+  const payload = { sessionKey: caller.sessionKey, agentId: caller.agentId, members: [{ id: d.id, answerRevision: 1 }] };
+  const pending = await decisions.answer(d.id, d.revision, { kind: "option", optionId: "here" });
+  await request("decide.receipt", payload, "NOT_FOUND");
+  const first = await decisions.commit(d.id, pending.pending!.opId);
+  const sent = await decisions.setDelivery(d.id, first.revision, { state: "sent", channel: "event" });
+  const item = { id: d.id, title: d.title, answer: "Here", effects: [] };
+  assert.deepEqual(await request("decide.receipt", payload), [item]);
+  const updated = await decisions.agentUpdate(d.id, caller, { effects: [{ text: "First effect" }] });
+  assert.equal(updated.revision, sent.revision + 1);
+  const change = await decisions.answer(d.id, updated.revision, { kind: "text", text: "Something else" });
+  await decisions.commit(d.id, change.pending!.opId);
+  await decisions.agentUpdate(d.id, caller, { effects: [{ text: "New effect" }] });
+  assert.deepEqual(await request("decide.receipt", payload), [{ ...item, effects: ["First effect"] }]);
+  for (const patch of [{ sessionKey: "elsewhere" }, { agentId: "elsewhere" }, { members: [{ id: d.id, answerRevision: 3 }] }]) {
+    await request("decide.receipt", { ...payload, ...patch }, "NOT_FOUND");
+  }
+  await request("decide.receipt", { ...payload, members: [] }, "INVALID_REQUEST");
+  await request("decide.receipt", { ...payload, members: Array(101).fill(payload.members[0]) }, "INVALID_REQUEST");
+});

@@ -7,7 +7,8 @@ import {
   DecisionRuleError,
   type DecisionsApi,
 } from "./decisions-api.js";
-import { DecideMethods, humanScope, type AnswerResult, type GetResult } from "./protocol.js";
+import { answerSummary } from "./format.js";
+import { DecideMethods, humanScope, type AnswerResult, type GetResult, type ReceiptItem } from "./protocol.js";
 import { decisionList } from "./ranking.js";
 import { readSessionTitles } from "./session-title.js";
 import { normalizeTranscript } from "./transcript.js";
@@ -20,6 +21,13 @@ const get = Type.Object({
   source: Type.Optional(Type.Object({
     sessionKey: nonblank, agentId: Type.Optional(nonblank), toolCallId: nonblank,
   }, strict)),
+}, strict);
+const receipt = Type.Object({
+  sessionKey: nonblank,
+  agentId: nonblank,
+  members: Type.Array(Type.Object({ id, answerRevision: Type.Integer({ minimum: 1 }) }, strict), {
+    minItems: 1, maxItems: 100,
+  }),
 }, strict);
 const op = Type.Object({ id, opId: nonblank }, strict);
 const answer = Type.Object(
@@ -103,6 +111,21 @@ export function registerGatewayMethods(
     ))) throw new DecisionNotFoundError(id);
     const title = await readSessionTitles(api, [decision.source]);
     return { decision: { ...decision, sessionTitle: title(decision.source) } };
+  });
+  register(DecideMethods.receipt, receipt, async ({ sessionKey, agentId, members }): Promise<ReceiptItem[]> => {
+    const rows = await Promise.all(members.map(({ id }) => decisions.get(id)));
+    return members.map(({ id, answerRevision }, index) => {
+      const d = rows[index];
+      if (!d || d.source.sessionKey !== sessionKey || d.source.agentId !== agentId ||
+          d.source.sessionId !== rows[0]?.source.sessionId) throw new DecisionNotFoundError(id);
+      const answer = d.answer?.revision === answerRevision
+        ? d.answer : d.history.find((a) => a.revision === answerRevision);
+      if (answer?.by !== "person") throw new DecisionNotFoundError(id);
+      return {
+        id, title: d.title, answer: answerSummary(d.options, answer),
+        effects: d.effects.filter((e) => e.answerRevision === answerRevision).map((e) => e.text),
+      };
+    });
   });
   register(
     DecideMethods.answer,

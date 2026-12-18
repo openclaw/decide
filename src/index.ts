@@ -5,7 +5,7 @@ import { contract } from "./contract.js";
 import { createDecisions } from "./decisions.js";
 import { createDelivery } from "./delivery.js";
 import { registerGatewayMethods } from "./gateway-methods.js";
-import { decisionCard, humanScope } from "./protocol.js";
+import { decisionCard, decisionReceipt, humanScope } from "./protocol.js";
 import { registerPromptHook } from "./prompt-hook.js";
 import { createUndoService } from "./undo-service.js";
 
@@ -22,6 +22,9 @@ const entry = defineFeaturePlugin({
     });
     api.session.controls.registerControlUiDescriptor({
       ...decisionCard, surface: "inline", label: "Decision", requiredScopes: [humanScope],
+    });
+    api.session.controls.registerControlUiDescriptor({
+      ...decisionReceipt, surface: "inline", label: "Decision receipt", requiredScopes: [humanScope],
     });
     registerGatewayMethods(api, { decisions });
     api.registerService(createUndoService({ decisions }));
