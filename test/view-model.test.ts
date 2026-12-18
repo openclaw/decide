@@ -187,3 +187,12 @@ test("conversation anchor matches tool call, never position or question; clamp s
     [0, 500, 1300],
   );
 });
+
+test("awaiting settlement is queued or running, not an uncertain replay", () => {
+  const d = decision("a", { status: "answered", answer, delivery: {
+    state: "uncertain", admitted: true, awaitingSettlement: true, channel: "event",
+  } });
+  assert.match(delivery(d), /Queued or running/);
+  delete d.delivery.awaitingSettlement;
+  assert.equal(delivery(d), "Delivery couldn’t be confirmed.");
+});

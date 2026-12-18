@@ -37,6 +37,7 @@ test("a source receipt is transcript-only and frozen across refusal, restart and
   // Even a repeated mirror attempt presents the exact same key to the host.
   await postReceipt(f.api, f.notices[0].generation, structuredClone(record));
   assert.deepEqual(f.notices[1], f.notices[0]);
+  await next.fire();
   f.calls[2].accept();
   f.calls[2].settle();
   await flush();
@@ -59,6 +60,7 @@ test("a launch posts no receipt in the destination; its source notification shar
   f.calls[0].settle();
   await flush();
   assert.equal(f.notices.length, 0);
+  await service.fire();
   f.calls[1].accept();
   f.calls[1].settle();
   await flush();
@@ -85,6 +87,7 @@ for (const status of ["failed", "skipped", "throw", "pending"] as const) {
     f.calls[0].accept();
     f.calls[0].settle();
     await flush();
+    await service.fire();
     assert.equal((await f.get("D-1")).delivery.state, "sent");
     assert.equal(f.calls.length, 2);
     assert.match(f.calls[1].text, /D-2 /);

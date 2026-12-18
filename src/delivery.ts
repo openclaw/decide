@@ -24,7 +24,22 @@ const RETIRED = "The source session was reset or deleted.";
 const MAX_BATCH = 100;
 
 class SessionCollision extends Error {}
-type DispatchRun = { controller: AbortController; sessionId?: string; requested?: boolean };
+type DispatchRun = {
+  controller: AbortController;
+  sessionId?: string;
+  requested?: boolean;
+  work: Promise<void>[];
+};
+type InFlight = { source: DecisionSource; controller: AbortController; admitting: boolean };
+
+// Reuse the lowest free slot. Every live slot has at least one distinct decision,
+// so the journal stays bounded by decision capacity even after many corrections.
+function freeSlot(rows: Decision[]) {
+  const used = new Set(rows.filter((d) => unfinished(d) && frozenId(d)).map((d) => dispatchDelivery(d).journalSlot ?? 0));
+  let index = 0;
+  while (used.has(index)) index++;
+  return index;
+}
 
 function unfinished(d: Decision): boolean {
   if (!d.answer || d.answer.by !== "person" || d.promptClaim?.answerRevision === d.answer.revision) return false;
@@ -44,14 +59,20 @@ function sameSource(a: Decision, b: Decision) {
   return a.source.sessionId === b.source.sessionId && a.source.agentId === b.source.agentId;
 }
 
-function nextBatch(rows: Decision[]): Decision[] {
+function nextBatch(rows: Decision[], sourceBlocked: boolean, retries: Set<string>): Decision[] {
   const ready = rows.filter(unfinished).sort(commitOrder);
-  const frozen = ready.find(frozenId);
-  if (frozen) return ready.filter((d) => frozenId(d) === frozenId(frozen));
-  const first = ready.find(committed);
+  const launch = ready.find((d) => startsSession(d) && !retries.has(frozenId(d) ?? ""));
+  if (launch) return [launch];
+  if (sourceBlocked) return [];
+  const source = ready.filter((d) => !startsSession(d));
+  const frozen = source.find(frozenId);
+  if (frozen) {
+    const id = frozenId(frozen)!;
+    return retries.has(id) ? [] : source.filter((d) => frozenId(d) === id);
+  }
+  const first = source.find(committed);
   if (!first) return [];
-  if (startsSession(first)) return [first];
-  return ready.filter((d) => committed(d) && sameSource(d, first) && !startsSession(d)).slice(0, MAX_BATCH);
+  return source.filter((d) => committed(d) && sameSource(d, first)).slice(0, MAX_BATCH);
 }
 
 function requeue(d: Delivery): Delivery {
@@ -96,6 +117,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
   const running = new Map<string, DispatchRun>();
   const recovering = new Set<string>();
   const retries = new Set<string>();
+  const inFlight = new Map<string, InFlight>();
   const expiry = new Map<string, () => void>();
   let scheduler: Scheduler | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -106,13 +128,13 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     await decisions.retireSession(sessionKey, sessionId, RETIRED);
   }
 
-  async function prepare(batch: Decision[], record: DispatchRecord, signal: AbortSignal) {
+  async function prepare(batch: Decision[], record: DispatchRecord, journalSlot: number, signal: AbortSignal) {
     const claimed: Decision[] = [];
     try {
       for (const row of batch) {
         signal.throwIfAborted();
         claimed.push(await decisions.setDelivery(row.id, row.revision, withDispatchDelivery(row, {
-          ...requeue(dispatchDelivery(row)), preparing: true, batchId: record.batchId, channel: record.channel,
+          ...requeue(dispatchDelivery(row)), journalSlot, preparing: true, batchId: record.batchId, channel: record.channel,
           ...(record.channel === "new-session" ? { newSessionKey: record.sessionKey, reservedSessionId: record.sessionId } : {}),
         })));
       }
@@ -124,7 +146,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     return claimed;
   }
 
-  async function dispatch(batch: Decision[], run: DispatchRun, signal: AbortSignal) {
+  async function dispatch(batch: Decision[], journalSlot: number, run: DispatchRun, signal: AbortSignal) {
     const first = batch[0];
     const linked = frozenId(first);
     const saved = linked ? await decisions.dispatches.read(first) : undefined;
@@ -136,7 +158,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       return;
     }
     const record = saved ?? freeze(batch);
-    const frozen = saved ? batch : await prepare(batch, record, signal);
+    const frozen = saved ? batch : await prepare(batch, record, journalSlot, signal);
     if (!frozen.length) return;
     const { agentId, sessionKey, sessionId, channel, text, idempotencyKey } = record;
     const fresh = channel === "new-session";
@@ -160,31 +182,16 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       }
       admitted = true;
       signal.throwIfAborted();
+      const flight: InFlight = { source: first.source, controller: new AbortController(), admitting: !fresh };
+      const eventSignal = AbortSignal.any([signal, flight.controller.signal]);
       const receipt = system.enqueueSessionEvent(text, {
-        agentId, sessionKey, expectedTarget, idempotencyKey, abortSignal: signal,
+        agentId, sessionKey, expectedTarget, idempotencyKey, abortSignal: eventSignal,
         ...(fresh ? { createIfMissing: true } : { presentation: "internal" }),
       });
-      let outcome;
-      try {
-        const accepted = await receipt.accepted;
-        if (!accepted.ok) throw new Error(accepted.error);
-        signal.throwIfAborted();
-        await transitionBatch(decisions, frozen, ({ preparing, error, ...d }) => ({
-          ...d, state: "uncertain", admitted: true, awaitingSettlement: true, at: Date.now(),
-        }));
-      } finally {
-        // Even a failed bookkeeping write must not detach an admitted turn from its scheduler job.
-        outcome = await receipt.settled;
-      }
-      signal.throwIfAborted();
-      if (outcome.status !== "completed") throw new Error(outcome.error ?? `Delivery ${outcome.status}`);
-      await transitionBatch(decisions, frozen, ({ preparing, awaitingSettlement, error, ...d }) => ({
-        ...d, admitted: true, at: Date.now(),
-        ...(outcome.executionStarted ? { state: "sent" } : {
-          state: "uncertain", error: "Input recorded; execution could not be confirmed.",
-        }),
+      inFlight.set(record.batchId, flight);
+      run.work.push(settle({ flight, receipt, frozen, generation, record, eventSignal }).catch((error) => {
+        if (!eventSignal.aborted) retry(first.source.sessionKey, record.batchId, error);
       }));
-      if (!fresh && outcome.executionStarted) void postReceipt(api, generation, record);
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof SessionCollision) {
@@ -194,13 +201,72 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         return;
       }
       // A failed journal write can have an unknown outcome. Recovery reads it before choosing a key.
-      if (admitted) {
-        await transitionBatch(decisions, frozen, ({ preparing, awaitingSettlement, ...d }) => ({
-          ...d, state: "failed", admitted: true, error: error instanceof Error ? error.message : "Delivery failed", at: Date.now(),
-        }));
-      }
+      if (admitted) await failed(frozen, error);
       throw error;
     }
+  }
+
+  async function settle({ flight, receipt, frozen, generation, record, eventSignal }: {
+    flight: InFlight;
+    receipt: ReturnType<typeof system.enqueueSessionEvent>;
+    frozen: Decision[];
+    generation: NonNullable<Awaited<ReturnType<typeof captureSource>>>;
+    record: DispatchRecord;
+    eventSignal: AbortSignal;
+  }) {
+    try {
+      let outcome;
+      try {
+        const accepted = await receipt.accepted;
+        if (!accepted.ok) throw new Error(accepted.error, { cause: accepted.cause });
+        eventSignal.throwIfAborted();
+        await transitionBatch(decisions, frozen, ({ preparing, error, ...d }) => ({
+          ...d, state: "uncertain", admitted: true, awaitingSettlement: true, at: Date.now(),
+        }));
+        // Host follow-ups preserve admission order. Only the next source admission waits.
+        if (flight.admitting) {
+          flight.admitting = false;
+          kick(flight.source.sessionKey);
+        }
+      } finally {
+        outcome = await receipt.settled;
+      }
+      eventSignal.throwIfAborted();
+      if (outcome.status !== "completed") throw new Error(outcome.error ?? `Delivery ${outcome.status}`);
+      await transitionBatch(decisions, frozen, ({ preparing, awaitingSettlement, error, ...d }) => ({
+        ...d, admitted: true, at: Date.now(),
+        ...(outcome.executionStarted ? { state: "sent" } : {
+          state: "uncertain", error: "Input recorded; execution could not be confirmed.",
+        }),
+      }));
+      if (outcome.executionStarted) {
+        if (record.channel === "new-session") kick(flight.source.sessionKey);
+        else void postReceipt(api, generation, record);
+      }
+    } catch (error) {
+      if (eventSignal.aborted) return;
+      await failed(frozen, error);
+      throw error;
+    } finally {
+      inFlight.delete(record.batchId);
+    }
+  }
+
+  async function failed(frozen: Decision[], error: unknown) {
+    await transitionBatch(decisions, frozen, ({ preparing, awaitingSettlement, ...d }) => ({
+      ...d, state: "failed", admitted: true, error: error instanceof Error ? error.message : "Delivery failed", at: Date.now(),
+    }));
+  }
+
+  function retry(sessionKey: string, batchId: string, error: unknown) {
+    const owner = scheduler;
+    if (!owner || owner.signal.aborted) return;
+    api.logger.warn(`Decide delivery will retry: ${String(error)}`);
+    retries.add(batchId);
+    owner.schedule({ id: `retry:${batchId}`, delayMs: RETRY_MS, run() {
+      retries.delete(batchId);
+      kick(sessionKey);
+    } });
   }
 
   async function drain(sessionKey: string, run: DispatchRun, signal: AbortSignal) {
@@ -224,8 +290,11 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     }
     while (!signal.aborted) {
       run.requested = false;
+      // A settlement may complete while list() is reading an older snapshot.
+      const busy = new Set(inFlight.keys());
+      const blocked = [...inFlight.values()].some((f) => f.admitting && f.source.sessionKey === sessionKey);
       const rows = await decisions.list({ sessionKey });
-      const batch = nextBatch(rows);
+      const batch = nextBatch(rows.filter((d) => !busy.has(frozenId(d) ?? "")), blocked, retries);
       const first = batch[0];
       if (!first || !scheduler || signal.aborted) return;
       if (!frozenId(first) && !startsSession(first) && rows.some((d) => d.status === "pending" && sameSource(d, first))) {
@@ -237,7 +306,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         }
       }
       run.sessionId = first.source.sessionId;
-      await dispatch(batch, run, signal);
+      await dispatch(batch, freeSlot(rows), run, signal);
     }
   }
 
@@ -262,8 +331,7 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       id: `dispatch:${sessionKey}`, delayMs,
       async run() {
         if (owner.signal.aborted || scheduler !== owner) return;
-        retries.delete(sessionKey);
-        const run: DispatchRun = { controller: new AbortController() };
+        const run: DispatchRun = { controller: new AbortController(), work: [] };
         running.set(sessionKey, run);
         const signal = AbortSignal.any([owner.signal, run.controller.signal]);
         try {
@@ -271,18 +339,18 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         } catch (error) {
           if (signal.aborted) return;
           api.logger.warn(`Decide delivery will retry: ${String(error)}`);
-          retries.add(sessionKey);
           schedule(sessionKey, RETRY_MS);
         } finally {
           running.delete(sessionKey);
           if (run.requested) kick(sessionKey);
+          // The scheduler owns and joins settlements, but they no longer own the drain.
+          await Promise.allSettled(run.work);
         }
       },
     });
   }
 
   function kick(sessionKey: string) {
-    if (retries.has(sessionKey)) return;
     const run = running.get(sessionKey);
     if (run) run.requested = true;
     else schedule(sessionKey, 0);
@@ -326,6 +394,9 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
   function cancelSession(sessionKey: string, sessionId: string) {
     const run = running.get(sessionKey);
     if (run?.sessionId === sessionId) run.controller.abort();
+    for (const { source, controller } of inFlight.values()) {
+      if (source.sessionKey === sessionKey && source.sessionId === sessionId) controller.abort();
+    }
   }
 
   return { service, kick, cancelSession };

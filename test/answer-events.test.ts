@@ -96,7 +96,7 @@ test("a stuck edit cannot move the ten-second deadline, even across restart", as
   await next.stop();
 });
 
-test("a busy session gets an internal follow-up, with a later correction serialized behind it", async () => {
+test("a busy session gets an internal follow-up, with a later correction admitted after acceptance but before settlement", async () => {
   const f = events();
   const service = await f.start();
   const original = await f.answer("busy", "non-blocking");
@@ -113,11 +113,19 @@ test("a busy session gets an internal follow-up, with a later correction seriali
   assert.equal(f.calls.length, 1);
   assert.equal(event.options.abortSignal?.aborted, false);
   event.accept();
-  event.settle();
   await flush();
+  await service.fire();
   assert.equal(f.calls.length, 2);
   assert.equal(f.calls[1].options.presentation, "internal");
   assert.match(f.calls[1].text, /changed: was "Proceed", now "Hold off"/);
+  f.calls[1].accept();
+  await flush();
+  event.settle();
+  await flush();
+  assert.equal((await f.get(original.id)).delivery.awaitingSettlement, true);
+  f.calls[1].settle();
+  await flush();
+  assert.equal((await f.get(original.id)).delivery.state, "sent");
   await service.stop();
 });
 
@@ -131,6 +139,7 @@ for (const mixed of [false, true]) {
     f.calls[0].accept();
     f.calls[0].settle();
     await flush();
+    await service.fire();
     const notice = f.calls[1];
     assert.equal(notice.options.sessionKey, caller.sessionKey);
     assert.equal(notice.options.presentation, "internal");

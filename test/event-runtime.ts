@@ -99,7 +99,13 @@ export function events() {
     const jobs = scheduled(f.now);
     const engine = createDelivery(api, { decisions });
     await engine.service.start(jobs.ctx);
-    const fire = async (advance = 0) => { f.clock.time += advance; jobs.fire(); await flush(); };
+    const fire = async (advance = 0) => {
+      f.clock.time += advance;
+      do {
+        jobs.fire();
+        await flush();
+      } while ([...jobs.timers.values()].some((at) => at <= f.now()));
+    };
     return { ...jobs, engine, fire, stop: () => engine.service.stop!(jobs.ctx) };
   }
   async function answer(key: string, kind: "blocking" | "non-blocking" | "new" = "blocking") {

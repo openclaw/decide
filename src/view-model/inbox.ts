@@ -109,6 +109,7 @@ export function settledAction(d: DecisionView) {
 }
 
 export function delivery(d: DecisionView) {
+  if (d.delivery.awaitingSettlement) return "Queued or running in the agent’s session.";
   if (startedSession(d)) return "This answer started its own session. Make changes there.";
   return states[d.delivery.state];
 }
