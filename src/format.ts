@@ -19,9 +19,9 @@ function resolvedLine(decision: Decision): string {
   const { id, answer, delivery, history, effects } = decision;
   if (!answer) throw new Error(`${id} has no committed answer`);
   const current = describe(decision, answer);
-  const previous = history.at(-1);
+  const previous = history.find((entry) => entry.revision === delivery.replacesRevision);
   if (delivery.correction && previous) {
-    const earlier = effects.filter((effect) => effect.answerRevision < answer.revision);
+    const earlier = effects.filter((effect) => effect.answerRevision === previous.revision);
     const acted = earlier.length ? ` You already did: ${earlier.map((effect) => quote(effect.text)).join("; ")}.` : "";
     return `- ${id} changed: was ${describe(decision, previous)}, now ${current}.${acted} Undo what you can and say what you can't.`;
   }

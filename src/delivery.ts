@@ -79,7 +79,8 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       } else {
         frozen.push(await decisions.setDelivery(row.id, row.revision, {
           state: "queued", channel, batchId, answerRevision: row.answer!.revision,
-          correction: row.delivery.correction, ...(fresh ? { newSessionKey: sessionKey } : {}),
+          correction: row.delivery.correction, replacesRevision: row.delivery.replacesRevision,
+          ...(fresh ? { newSessionKey: sessionKey } : {}),
         }));
       }
     }

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { OpenClawPluginApi, OpenClawPluginService } from "openclaw/plugin-sdk/plugin-entry";
 import { createDelivery } from "../src/delivery.js";
 import type { Decision } from "../src/types.js";
+import { fixture } from "./core-fixtures.js";
 import { caller, fakeDecisions, item } from "./delivery-fixture.js";
 
 const ctx = {} as Parameters<OpenClawPluginService["start"]>[0];
@@ -199,7 +200,7 @@ test("a late settlement does not overwrite a changed answer", async () => {
   calls[0].accept({ ok: true });
   await flush();
   put(item(1, { revision: 5, answer: { ...item(1).answer!, revision: 2, optionId: "no" },
-    delivery: { state: "queued", correction: true, answerRevision: 2 }, history: [item(1).answer!] }));
+    delivery: { state: "queued", correction: true, replacesRevision: 1, answerRevision: 2 }, history: [item(1).answer!] }));
   calls[0].settle({ status: "completed" });
   await flush();
   assert.equal(rows.get("D-1")!.delivery.state, "queued");
@@ -234,5 +235,28 @@ test("only the matching physical session can cancel pending work", async () => {
   calls[0].accept({ ok: true });
   await flush();
   assert.notEqual(rows.get("D-1")!.delivery.state, "sent");
+  await delivery.service.stop!(ctx);
+});
+
+test("repeated corrections reference only the answer settled in conversation and its effects", async () => {
+  const { decisions, add } = fixture();
+  const { api, calls } = setup();
+  const first = await add("tool", caller, { blocking: false });
+  await decisions.agentResolve(first.id, caller, "Original answer");
+  let current = await decisions.agentUpdate(first.id, caller, { effects: [{ text: "Applied original" }] });
+  for (const text of ["Unsent change", "Final answer"]) {
+    const pending = await decisions.answer(first.id, current.revision, { kind: "text", text });
+    current = await decisions.commit(first.id, pending.pending!.opId);
+    if (text === "Unsent change") {
+      current = await decisions.agentUpdate(first.id, caller, { effects: [{ text: "Unrelated effect" }] });
+    }
+  }
+  const delivery = createDelivery(api, { decisions });
+  await delivery.service.start(ctx);
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].text, /changed: was "Original answer", now "Final answer"\. You already did: "Applied original"/);
+  assert.doesNotMatch(calls[0].text, /Unsent change|Unrelated effect/);
+  assert.equal((await decisions.get(first.id))!.delivery.replacesRevision, 1);
   await delivery.service.stop!(ctx);
 });

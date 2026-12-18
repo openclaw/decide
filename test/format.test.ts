@@ -26,6 +26,7 @@ test("only delivered changes mention previous answers and earlier effects", () =
   });
   assert.doesNotMatch(formatAnswers([decision]), /changed|Started/);
   decision.delivery.correction = true;
+  decision.delivery.replacesRevision = 1;
   const message = formatAnswers([decision]);
   assert.match(message, /D-1 changed: was "Proceed", now "Stop"\. You already did: "Started"\. Undo what you can/);
   assert.doesNotMatch(message, /Stopped/);
