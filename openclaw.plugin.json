@@ -21,6 +21,9 @@
       "decision_add",
       "decision_resolve",
       "decision_update"
+    ],
+    "conversationAccess": [
+      "read"
     ]
   },
   "controlUi": {
