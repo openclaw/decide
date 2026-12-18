@@ -4,6 +4,7 @@ import { contract } from "./contract.js";
 import { createDecisions } from "./decisions.js";
 import { createDelivery } from "./delivery.js";
 import { registerGatewayMethods } from "./gateway-methods.js";
+import { registerGuidance } from "./guidance.js";
 import { registerPromptHook } from "./prompt-hook.js";
 import { createUndoService } from "./undo-service.js";
 
@@ -23,6 +24,7 @@ export default defineFeaturePlugin({
     const delivery = createDelivery(api, { decisions });
     api.registerService(delivery.service);
     registerPromptHook(api, { decisions, delivery });
+    registerGuidance(api);
     return createAgentHandlers({ decisions, delivery });
   },
 });
