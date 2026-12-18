@@ -17,9 +17,9 @@
     "panel"
   ],
   "controlUi": {
-    "entry": "dist/control-ui/8ee81ae76a4b253788409669aac40523fe120c9b5b38db8854e664463054f2d8/index.js",
+    "entry": "dist/control-ui/913a41dc5cca1dcc158609ccb9fd4702c357b1866f9c0d559fd5344a2170affd/index.js",
     "styles": [
-      "dist/control-ui/8ee81ae76a4b253788409669aac40523fe120c9b5b38db8854e664463054f2d8/index.css"
+      "dist/control-ui/913a41dc5cca1dcc158609ccb9fd4702c357b1866f9c0d559fd5344a2170affd/index.css"
     ]
   },
   "contracts": {
