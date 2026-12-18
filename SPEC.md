@@ -10,8 +10,8 @@ Agents increasingly need a person's judgment, but chat gives every request the s
 
 - An agent raises a decision with a tool call. The decision lands in Decide.
 - The person answers by picking one of the agent's options or writing their own answer, or closes it without answering.
-- The answer goes back to the session that asked. It wakes the session only when the agent is waiting on it.
-- Some answers start a new session instead of returning to an existing one.
+- Every answer, close or correction wakes the session that asked, or queues a follow-up if the agent is busy.
+- Some answers start a new session. The session that asked gets a notice that the work continues there.
 
 The design mockup is pinned to the `decide` dashboard tab of the design session.
 
@@ -42,8 +42,8 @@ Non-goals for this prototype
 | Option | An answer the agent proposes. At most one is recommended. An option can be irreversible, or start a new session. |
 | Answer | What the person chose: an option, their own words, or closing without an answer (with an optional reason). |
 | Change | Replacing an answer after it was given. Before delivery it replaces silently; after delivery it is sent as a correction. |
-| Blocking | The agent stopped and is waiting on this decision. Advisory: it does not suspend anything. |
-| Delivery | Getting an answer, close or change to the agent. |
+| Blocking | The agent should end its turn and wait. Otherwise it keeps working. This flag does not suspend a run or change delivery. |
+| Delivery | An internal message that starts a turn or queues a follow-up. Several answers can share one message. |
 | Effect | Something the agent reports it did because of an answer, bound to that answer's revision. |
 
 ## 4. User experience
@@ -120,17 +120,24 @@ type Answer = {
   text?: string;              // own words, or close reason
   by: "person" | "agent";
   at: number;
+  committedAt?: number;      // orders person answers, including Send now
 };
 
-type Delivery = {
+type DispatchState = {
   state: "none" | "queued" | "in-prompt" | "sent" | "uncertain" | "failed" | "undeliverable" | "not-needed";
-  channel?: "prompt" | "event" | "new-session";
+  channel?: "prompt" | "event" | "new-session"; // prompt and in-prompt are legacy only
   answerRevision?: number;    // which answer this delivery carries
   batchId?: string;           // frozen batch the answer went out in
   runId?: string;
   newSessionKey?: string;
   at?: number;
   error?: string;
+};
+
+type Delivery = DispatchState & {
+  sourceNotice?: DispatchState; // independent receipt for a new-session notice
+  sourceNotified?: boolean;
+  sourceRetired?: boolean;
 };
 ```
 
@@ -151,7 +158,7 @@ One named `api.registerTool` factory exposes the three operations using their fe
 
 ### 6.1 System guidance
 
-OpenClaw adds the factory’s `promptGuidance` to the system prompt when at least one of the three tools is callable, including through Tool Search. The guidance explains how to use Decide: when to raise a decision (a real choice, an irreversible or costly step, a preference the agent can't infer) instead of asking in chat; options with a recommendation and irreversible options marked; blocking only when the agent can't proceed, then end the turn; settle decisions answered in conversation with `decision_resolve`; report effects and withdraw stale decisions with `decision_update`; treat changed answers as corrections. The text is identical every turn so it stays prompt-cache friendly. OpenClaw omits it when none of the tools is callable.
+OpenClaw adds the factory’s `promptGuidance` to the system prompt when at least one of the three tools is callable, including through Tool Search. The guidance explains how to use Decide: when to raise a decision (a real choice, an irreversible or costly step, a preference the agent can't infer) instead of asking in chat; options with a recommendation and irreversible options marked; blocking only when the agent can't proceed, then end the turn; otherwise keep working, with the answer arriving as a new message either way; settle decisions answered in conversation with `decision_resolve`; report effects and withdraw stale decisions with `decision_update`; treat changed answers as corrections. The text is identical every turn so it stays prompt-cache friendly. OpenClaw omits it when none of the tools is callable.
 
 ## 7. Lifecycle
 
@@ -172,17 +179,21 @@ open/pending ─decision_update withdraw, or source session reset/deleted─▶ 
 
 ## 8. Delivery
 
-Per session, deliveries are serialized: one dispatch at a time per physical session.
+**Every committed person action gets a turn.** An option, a written answer, a close (with or without a reason), or a correction starts a turn on an idle session. On a busy session the message queues as a follow-up, never as a steer. This applies whether or not the decision was blocking. `decision_resolve` records an answer already given in conversation and sends nothing.
 
-**Passive (non-blocking) answers** never start a turn. The `before_prompt_build` hook adds them to the session's next turn from Decide's own store, under a heading like "Decisions resolved in Decide", and marks each `in-prompt` with that turn's `runId` and a frozen `batchId`. If that turn fails before the model runs, delivery becomes `uncertain` and the answer is offered again on the next turn. The same hook also lists the session's open decisions (ID and question), so the agent can recognize when the conversation settles one.
+**Batching.** The V2 service scheduler serializes dispatches per source session. Before sending a new internal batch, Decide waits for pending answers and edits in that physical session to commit, be undone, or be withdrawn. It waits at most 10 seconds from the oldest queued commit, even across restarts. At the cap, only committed answers go out. Each batch is in commit order, up to the host limit of 100 comparison conditions. Frozen dispatches resume separately with their original members and payload.
 
-**Blocking answers and corrections** (a change to an answer that was already delivered) start a turn now: `api.runtime.system.captureSessionEventTarget(agentId, sessionKey)`, then `enqueueSessionEvent()` with `expectedTarget`, `presentation: "internal"`, and `idempotencyKey: "decide:<batchId>"`. The event text is the frozen batch, which carries every queued answer for that session, passive ones included, in commit order. `receipt.accepted` marks the batch `sent`, and `receipt.settled` with failure or cancellation marks it `failed` and requeues it. Internal presentation means the turn does not post to a channel, and the queued work runs as a follow-up, not as a steer of a running turn.
+**Internal events.** Decide calls `api.runtime.system.captureSessionEventTarget(agentId, sessionKey)` and `enqueueSessionEvent()` with `expectedTarget`, `presentation: "internal"` and `idempotencyKey: "decide:<batchId>"`. Before enqueueing, it saves the exact message and key against all member revisions. Internal events do not post to a channel. `receipt.accepted` means input was recorded, not that the agent acted. Decide marks a batch `sent` only after completed settlement with execution confirmed. Failures and cancellations retry with the same key. A replay that confirms only prior input stays `uncertain`.
+
+**Prompts and migration.** `before_prompt_build` lists only open decisions (ID and question) so the agent can recognize a choice settled in chat. On startup, queued answers, uncertain prompt deliveries and abandoned prompt claims go through the event path. A matching live legacy run can finish its claim; unsuccessful settlement releases it for event delivery. Already sent answers are never injected or sent again.
 
 **Session identity.** Before dispatch, the captured target's physical session must match `source.sessionId`. If the session was reset or deleted, open and pending decisions are withdrawn and answered ones become `undeliverable`. Nothing ever creates a missing source session.
 
 **Starting a new session** (options with `startsSession`): after commit, `enqueueSessionEvent({ agentId, sessionKey: "agent:<agentId>:decide-<decisionId>", createIfMissing: true, idempotencyKey })`. This is fresh, person-authorized work, so it uses ordinary (not internal) presentation and creates an ordinary session for the agent with its normal tools and model. `createSessionEntry` is not used: it creates sessions owned by a plugin harness, CLI or ACP backend, which would run on Decide's own runtime instead of the agent's.
 
-**Message format** (both channels):
+Once the new session starts successfully, the asking session gets a notice in its next internal batch, or a turn just for that notice if nothing else is queued. Retrying the notice cannot restart the new session.
+
+**Internal message format**:
 
 ```
 Decisions resolved in Decide:
@@ -232,10 +243,9 @@ Blocking first. Then urgency (high, normal, low), then age, oldest first. Rankin
 - Unit: lifecycle transitions (answer, undo before and after the deadline, commit, change before and after delivery, withdraw, agent resolve), compare-and-apply conflicts, toolCallId dedupe, blocking cap, ranking, batch freezing and ordering, message formatting, transcript filtering.
 - Recovery: restart with an overdue pending answer; reload mid-dispatch; a failed event settlement requeues; a reset source session withdraws and marks undeliverable.
 - Authorization: agent ops from a session action are rejected; an agent cannot resolve or update another session's decision.
-- End to end on the gateway: a blocking decision answered in Decide wakes the session with the answer; three passive answers arrive together on the next turn; a new-session option creates a normal session.
+- End to end on the gateway: blocking and non-blocking answers wake an idle session; three overlapping answers arrive in one follow-up without steering a busy agent; a new-session option creates a normal session and notifies the source.
 
 ## 15. Open questions
 
 1. Does `enqueueSessionEvent` work from a background service timer (no request scope) for internal events, and for `createIfMissing`? To be proven in milestone 2; the fallback for new sessions is committing from the page's own request.
 2. Exact way to read a captured target's physical session ID for the identity check.
-3. Whether `before_prompt_build` exposes the `runId` and a failure signal, or delivery tracking needs `agent_turn_prepare` plus the lifecycle event subscription.

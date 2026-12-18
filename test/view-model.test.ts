@@ -110,7 +110,8 @@ test("free text and optional reason trim whitespace; no blank answer", () => {
 test("notices distinguish unsent, delivered, effects on current revision and conversation resolution", () => {
   const d = decision("a", { status: "answered", answer, delivery: { state: "queued" } });
   assert.match(changeNotice(d), /just replaces/);
-  assert.match(delivery(d), /next turn/);
+  assert.equal(delivery(d), "Waiting to be sent.");
+  assert.equal(delivery({ ...d, blocking: true }), delivery(d));
   d.delivery = { state: "sent", channel: "event" };
   d.effects.push({ answerRevision: 1, text: "Old effect", at: 0 });
   assert.match(changeNotice(d), /already has your answer/);

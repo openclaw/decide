@@ -72,7 +72,7 @@ export function createAgentHandlers({ decisions }: {
 }
 
 const promptGuidance = `Decide is a decision inbox. When you need the person’s judgment on a real choice, a costly or irreversible step, or a preference you can’t infer, call decision_add instead of asking in chat and waiting. Give 2–6 concrete options. Mark your recommendation. Mark options you can’t undo as irreversible and never recommend them.
-Set blocking to true only if you can’t make progress without the answer. If the tool confirms blocking, end your turn. The answer arrives as a new message. Otherwise, keep working. The answer comes with a later turn.
+Set blocking to true only if you can’t make progress without the answer. If the tool confirms blocking, end your turn. Otherwise, keep working. Either way, the answer arrives as a new message.
 Don’t raise decisions for things you can decide yourself, routine confirmations, or questions the person is answering live here. If they settle an open decision in conversation, call decision_resolve. Use decision_update to report what you did after acting on an answer (effects) or withdraw decisions that no longer matter. Treat a changed answer as a correction: undo what you can and say what you can’t.`;
 
 function describe<T extends TSchema>(
