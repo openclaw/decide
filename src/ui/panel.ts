@@ -1,5 +1,6 @@
 import type { ControlUiPanel } from "openclaw/plugin-sdk/control-ui";
 import type { DecisionView } from "../protocol.js";
+import { pageTarget } from "../view-model/location.js";
 import { summary } from "../view-model/inbox.js";
 import { el, button } from "./dom.js";
 import { mountSurface, type Actions, type Content } from "./surface.js";
@@ -9,7 +10,9 @@ function panel(root: HTMLElement, { host, answer }: Actions): Content {
   const decided = el("details", "decided");
   root.append(list);
   function open(d: DecisionView) {
-    host.navigation.openPage({ id: "decide", params: { decision: d.id } });
+    host.navigation.openPage(
+      pageTarget({ view: d.status === "open" ? "open" : "done", decision: d.id }),
+    );
   }
   return {
     render(data) {

@@ -11,9 +11,16 @@ import {
   type Inbox,
   type Tab,
 } from "../view-model/inbox.js";
+import {
+  pageTarget,
+  readLocation,
+  resolveLocation,
+  sameLocation,
+  type PageLocation,
+} from "../view-model/location.js";
 import { conversation } from "./conversation.js";
 import { button, el } from "./dom.js";
-import { editor } from "./editor.js";
+import { editor, type EditorDraft } from "./editor.js";
 import { mountSurface, type Actions, type Content } from "./surface.js";
 
 const preference = "decide.conversation";
@@ -28,17 +35,20 @@ function preferred() {
 function page(
   root: HTMLElement,
   actions: Actions,
-  initialId?: string,
-): Content & { navigate: (id?: string) => void } {
+  initial: PageLocation,
+): Content & { navigate: (location: PageLocation) => void } {
   let data = inbox([]);
-  let tab: Tab = "open";
-  let target = initialId;
+  let tab: Tab = initial.view;
+  let location = initial;
+  let target: PageLocation | undefined = initial;
+  const listScroll = { open: 0, done: 0 };
+  const drafts = new Map<string, { revision: number; scroll: number; draft: EditorDraft }>();
   let current: DecisionView | undefined;
   let form: ReturnType<typeof editor> | undefined;
   let remembered = preferred();
   let wide = root.clientWidth >= 1020;
   let mobile = root.clientWidth < 640;
-  let showList = !initialId;
+  let showList = !initial.decision;
   const bar = el("div", "bar");
   const tabs = el("div", "tabs");
   const open = button("Open", () => changeTab("open"), "tab");
@@ -68,17 +78,27 @@ function page(
   const transcript = conversation(frame, actions, toggle);
   const toggleButton = button("", toggle, "link");
   const source = el("span", "sub");
-  const back = button(
-    "‹ Decisions",
-    () => {
-      showList = true;
-      layout();
-    },
-    "link",
-  );
-  const visible = () => (remembered === null ? wide : remembered === "open");
+  const back = button("‹ Decisions", showDecisions, "link");
+  const visible = () =>
+    location.conversation ?? (remembered === null ? wide : remembered === "open");
   const overlay = () => !wide && visible() && !!current && !(mobile && showList);
 
+  // Set the local location before calling the host: updates may arrive synchronously.
+  function publish(replace: boolean, conversation = visible()) {
+    const next = {
+      view: tab,
+      decision: mobile && showList ? undefined : current?.id,
+      conversation,
+    };
+    if (sameLocation(location, next) || !actions.active()) return;
+    location = next;
+    actions.host.navigation.openPage(pageTarget(next), { replace });
+  }
+  function showDecisions() {
+    showList = true;
+    layout();
+    publish(false);
+  }
   function layout(reselect = false) {
     wide = root.clientWidth >= 1020;
     mobile = root.clientWidth < 640;
@@ -95,56 +115,72 @@ function page(
   }
   function toggle() {
     remembered = visible() ? "closed" : "open";
+    const conversation = remembered === "open";
     try {
       localStorage.setItem(preference, remembered);
     } catch {
       /* Storage is optional. */
     }
+    publish(false, conversation);
     layout();
     if (!visible()) toggleButton.focus({ preventScroll: true });
   }
   const resize = new ResizeObserver(() => {
     if (!actions.active() || !root.clientWidth) return;
     layout();
+    if (!frame.hidden && !target) publish(true);
   });
   resize.observe(root);
 
   function changeTab(next: Tab) {
-    showList = true;
-    if (next !== tab) {
-      tab = next;
-      list.scrollTop = 0;
-    }
-    render(data);
+    if (next === tab && !mobile) return;
+    target = { view: next };
+    render(data, undefined, { replace: false });
   }
-  function select(d: DecisionView) {
-    showList = false;
-    render(data, d.id, true);
+  function select(d: DecisionView, replace = false) {
+    render(data, d.id, { reselect: true, replace });
     root.focus({ preventScroll: true });
   }
-  function render(next: Inbox, selectId?: string, reselect = false) {
+  function render(next: Inbox, selectId?: string, { reselect = false, replace = true } = {}) {
     bar.hidden = frame.hidden = false;
     const previous = data;
     data = next;
-    const id = selectId ?? target;
+    // Resolve links only on navigation, not refresh: answered rows must advance in place.
+    const request = selectId ? { view: tab, decision: selectId } : target;
     target = undefined;
-    if (id) {
-      tab = data.done.some((d) => d.id === id) ? "done" : "open";
-      showList = false;
+    let d: DecisionView | undefined;
+    if (request) {
+      const { tab: destination, row } = resolveLocation(data, request);
+      tab = destination;
+      showList = !row && root.clientWidth < 640;
+      d = row ?? data[tab][0];
+    } else {
+      d = selectedRow(data[tab], current?.id, previous[tab]);
     }
-    const d = selectedRow(data[tab], id ?? current?.id, previous[tab]);
     const switched = d?.id !== current?.id;
     const changed =
       switched || d?.revision !== current?.revision || !detail.childElementCount || !d;
+    if (switched && current && form) {
+      drafts.set(current.id, {
+        revision: current.revision,
+        scroll: detail.scrollTop,
+        draft: form.draft(),
+      });
+    }
+    if (previous !== next) {
+      // Do not restore input after a decision changes, is answered, or disappears.
+      const live = new Map([...data.open, ...data.done].map((row) => [row.id, row.revision]));
+      for (const [id, saved] of drafts) if (live.get(id) !== saved.revision) drafts.delete(id);
+    }
     if (current) rowButtons.get(current.id)?.removeAttribute("aria-current");
     current = d;
     open.replaceChildren("Open ", el("span", "count", String(data.open.length)));
     open.setAttribute("aria-pressed", String(tab === "open"));
     done.setAttribute("aria-pressed", String(tab === "done"));
     if (previous !== next || renderedTab !== tab) {
+      if (renderedTab) listScroll[renderedTab] = list.scrollTop;
       renderedTab = tab;
       rowButtons.clear();
-      const top = list.scrollTop;
       const rows = document.createDocumentFragment();
       for (const section of sections(data, tab)) {
         rows.append(el("div", "caption", section.title));
@@ -159,12 +195,13 @@ function page(
         }
       }
       list.replaceChildren(rows);
-      list.scrollTop = top;
+      list.scrollTop = listScroll[tab];
     }
     const selected = d && rowButtons.get(d.id);
     selected?.setAttribute("aria-current", "true");
     if (changed) {
-      const scroll = switched ? 0 : detail.scrollTop;
+      const saved = d && drafts.get(d.id);
+      const scroll = switched ? (saved?.scroll ?? 0) : detail.scrollTop;
       form = undefined;
       detail.replaceChildren();
       if (d) {
@@ -172,7 +209,8 @@ function page(
         const header = el("div", "meta");
         header.append(source, toggleButton);
         article.append(back, header, el("h2", "title", d.title), el("p", "context", d.context));
-        form = editor(article, d, actions);
+        form = editor(article, d, actions, saved?.draft);
+        drafts.delete(d.id);
         detail.append(article);
       } else
         detail.append(
@@ -182,7 +220,8 @@ function page(
     }
     if (d) source.textContent = `${sessionName(d)} · ${age(d.createdAt)}`;
     layout(reselect);
-    if (switched || id) selected?.scrollIntoView({ block: "nearest" });
+    if (switched || reselect) selected?.scrollIntoView({ block: "nearest" });
+    publish(replace);
   }
 
   function onKey(event: KeyboardEvent) {
@@ -212,16 +251,13 @@ function page(
       if (overlay()) return toggle();
       if (form?.cancel()) return;
       if (typing) origin.blur();
-      else if (mobile) {
-        showList = true;
-        layout();
-      }
+      else if (mobile) showDecisions();
       return;
     }
     if (!current) return;
     if (key === "j" || key === "k") {
       const row = data[tab][data[tab].indexOf(current) + (key === "j" ? 1 : -1)];
-      if (row) select(row);
+      if (row) select(row, true);
       return;
     }
     if (key === "c") {
@@ -239,8 +275,10 @@ function page(
   return {
     render,
     changed: transcript.changed,
-    navigate(id) {
-      target = id;
+    navigate(next) {
+      if (sameLocation(location, next)) return;
+      location = target = next;
+      if (next.conversation === undefined) remembered = preferred();
       if (!frame.hidden && actions.active()) render(data);
     },
     pause() {
@@ -255,21 +293,23 @@ function page(
 }
 
 export const mountPage: ControlUiPage["mount"] = (container, context) => {
-  let id = context.props.decision;
+  let location = readLocation(context.props);
   let content: ReturnType<typeof page>;
   const view = mountSurface(
     container,
     context,
-    (root, actions) => (content = page(root, actions, id)),
+    (root, actions) => (content = page(root, actions, location)),
   );
   return {
     ...view,
     update(next) {
-      view.update(next.presented);
-      if (id !== next.props.decision) {
-        id = next.props.decision;
-        content.navigate(id);
+      const destination = readLocation(next.props);
+      if (!next.presented) view.update(false);
+      if (!sameLocation(location, destination)) {
+        location = destination;
+        content.navigate(destination);
       }
+      if (next.presented) view.update(true);
     },
   };
 };

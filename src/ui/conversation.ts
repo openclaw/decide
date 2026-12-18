@@ -50,6 +50,7 @@ export function conversation(frame: HTMLElement, actions: Actions, hide: () => v
   let generation = 0;
   let dirty = true;
   let positioned = false;
+  const scrollByDecision = new Map<string, number>();
   const label = el("span", "sub", "Read-only");
   // Pin the fallback above the scrolling excerpt, beside its session link.
   function earlier(missing: boolean) {
@@ -89,11 +90,11 @@ export function conversation(frame: HTMLElement, actions: Actions, hide: () => v
       const entries = result.items.map((item, i) => message(item, index === i));
       messages.append(...entries);
       body.replaceChildren(messages);
-      body.scrollTop = positioned
-        ? scroll
-        : index < 0
+      const initial =
+        index < 0
           ? body.scrollHeight
           : anchorScroll(entries[index].offsetTop, body.clientHeight, body.scrollHeight);
+      body.scrollTop = positioned ? scroll : (scrollByDecision.get(d.id) ?? initial);
       positioned = true;
     } catch {
       if (token !== generation || !actions.active()) return;
@@ -105,6 +106,8 @@ export function conversation(frame: HTMLElement, actions: Actions, hide: () => v
   return {
     show(d?: DecisionView, reselect = false) {
       if (current?.id !== d?.id || reselect) {
+        if (current && positioned) scrollByDecision.set(current.id, body.scrollTop);
+        if (reselect && d && d.id === current?.id) scrollByDecision.delete(d.id);
         generation++;
         dirty = true;
         earlier(false);

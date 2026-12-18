@@ -43,7 +43,21 @@ function textarea(placeholder: string) {
   return input;
 }
 
-export function editor(parent: HTMLElement, d: DecisionView, actions: Actions) {
+/** Unsaved input stays local to this mounted page and decision revision. */
+export type EditorDraft = {
+  editing: boolean;
+  closing: boolean;
+  choice: number | "other" | undefined;
+  own: string;
+  reason: string;
+};
+
+export function editor(
+  parent: HTMLElement,
+  d: DecisionView,
+  actions: Actions,
+  draft?: EditorDraft,
+) {
   const open = d.status === "open";
   const body = el("div", "editor");
   if (!open) parent.append(settled(d));
@@ -52,6 +66,11 @@ export function editor(parent: HTMLElement, d: DecisionView, actions: Actions) {
   let choice = initialChoice(d);
   const own = textarea("Answer in your own words");
   const reason = textarea("Reason for the agent (optional)");
+  if (draft) {
+    own.value = draft.own;
+    reason.value = draft.reason;
+    choice = typeof draft.choice === "number" ? d.options[draft.choice] : draft.choice;
+  }
   const options = el("div", "options");
   options.setAttribute("role", "radiogroup");
   options.setAttribute("aria-label", "Answer");
@@ -150,9 +169,20 @@ export function editor(parent: HTMLElement, d: DecisionView, actions: Actions) {
       ? button("Close without answering", askClose, "link")
       : button("Cancel", cancelChange, "link"),
   );
-  if (open) edit();
+  if (open || draft?.editing) edit();
   else cancelChange();
+  if (draft?.closing) {
+    closing.hidden = false;
+    footer.hidden = true;
+  }
   return {
+    draft: (): EditorDraft => ({
+      editing,
+      closing: !closing.hidden,
+      choice: choice && choice !== "other" ? d.options.indexOf(choice) : choice,
+      own: own.value,
+      reason: reason.value,
+    }),
     select: (index: number | "other") => select(index === "other" ? "other" : d.options[index]),
     askClose,
     send(target: EventTarget | null) {
