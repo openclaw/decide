@@ -87,14 +87,34 @@ const states: Record<DeliveryState, string> = {
   "not-needed": "No delivery needed.",
 };
 
+function startsSession(d: DecisionView) {
+  return (
+    d.answer?.kind === "option" &&
+    d.options.some((o) => o.id === d.answer?.optionId && o.startsSession)
+  );
+}
+
+function startedSession(d: DecisionView) {
+  return d.delivery.state === "sent" && d.delivery.channel === "new-session";
+}
+
+export function settledAction(d: DecisionView) {
+  if (d.status === "withdrawn" || d.delivery.state === "undeliverable") return;
+  if (startedSession(d)) {
+    const sessionKey = d.delivery.newSessionKey;
+    if (sessionKey) return { sessionKey, agentId: d.source.agentId };
+    return;
+  }
+  if (!startsSession(d)) return "change" as const;
+}
+
 export function delivery(d: DecisionView) {
-  if (d.delivery.state === "sent" && d.delivery.channel === "new-session")
-    return "Started a new session.";
+  if (startedSession(d)) return "This answer started its own session. Make changes there.";
   if (
     d.delivery.state === "queued" &&
     !d.blocking &&
     !d.delivery.correction &&
-    !d.options.some((o) => o.id === d.answer?.optionId && o.startsSession)
+    !startsSession(d)
   ) {
     return "Waiting for the agent’s next turn.";
   }

@@ -15,6 +15,7 @@ import {
   sections,
   selectedRow,
   sessionName,
+  settledAction,
   shortcut,
   summary,
 } from "../src/view-model/inbox.js";
@@ -110,16 +111,32 @@ test("notices distinguish unsent, delivered, effects on current revision and con
   const d = decision("a", { status: "answered", answer, delivery: { state: "queued" } });
   assert.match(changeNotice(d), /just replaces/);
   assert.match(delivery(d), /next turn/);
-  d.delivery = { state: "sent", channel: "new-session" };
+  d.delivery = { state: "sent", channel: "event" };
   d.effects.push({ answerRevision: 1, text: "Old effect", at: 0 });
   assert.match(changeNotice(d), /already has your answer/);
-  assert.equal(delivery(d), "Started a new session.");
+  assert.equal(settledAction(d), "change");
   d.effects.push({ answerRevision: 2, text: "Published.", at: 1 });
   assert.equal(
     changeNotice(d),
     "The agent already acted on this: Published. Your new answer goes to it as a correction. It will undo what it can and tell you what it can't.",
   );
   assert.match(changeNotice(decision("a", { answer: { ...answer, by: "agent" } })), /correction/);
+});
+
+test("new-session choices lock at commit and only link to a confirmed destination", () => {
+  const d = decision("a", { status: "answered", answer, delivery: { state: "queued" } });
+  d.options[0].startsSession = true;
+  assert.equal(settledAction(d), undefined);
+  assert.equal(delivery(d), "Waiting to be sent.");
+  const sessionKey = "agent:agent:decide-d-1";
+  d.delivery = { state: "undeliverable", channel: "new-session", newSessionKey: sessionKey };
+  assert.equal(settledAction(d), undefined);
+  d.delivery = { state: "sent", channel: "new-session" };
+  d.options[0].startsSession = false;
+  assert.equal(settledAction(d), undefined);
+  assert.equal(delivery(d), "This answer started its own session. Make changes there.");
+  d.delivery.newSessionKey = sessionKey;
+  assert.deepEqual(settledAction(d), { sessionKey, agentId: d.source.agentId });
 });
 
 test("summaries use labels and readable copy rather than internal identifiers", () => {

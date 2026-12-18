@@ -176,6 +176,35 @@ test("undo expires exactly at deadline, even before timer; overdue commit queues
   await assert.rejects(restarted.undo(id, pending!.opId), DecisionConflictError);
 });
 
+test("new-session choices can be undone until commit but cannot be changed afterwards", async () => {
+  const { decisions, add, clock } = fixture();
+  const { id } = await add("start", caller, {
+    options: [input.options[0], { ...input.options[1], startsSession: true }],
+  });
+  const first = await decisions.answer(id, 1, option);
+  clock.time += UNDO_WINDOW_MS - 1;
+  const undone = await decisions.undo(id, first.pending!.opId);
+  assert.equal(undone.status, "open");
+  const next = await decisions.answer(id, undone.revision, option);
+  const queued = await decisions.commit(id, next.pending!.opId);
+  await assert.rejects(decisions.answer(id, queued.revision, close), DecisionRuleError);
+  assert.deepEqual(await decisions.get(id), queued);
+});
+
+test("sent new-session delivery alone locks changes and keeps the destination", async () => {
+  const { decisions, add } = fixture();
+  const { id } = await add();
+  const pending = await decisions.answer(id, 1, option);
+  const done = await decisions.commit(id, pending.pending!.opId);
+  const sent = await decisions.setDelivery(id, done.revision, {
+    channel: "new-session", state: "sent", newSessionKey: "agent:main:started",
+  });
+  await assert.rejects(decisions.answer(id, sent.revision, text), {
+    name: "DecisionRuleError", message: /own session\. Make changes there/,
+  });
+  assert.deepEqual(await decisions.get(id), sent);
+});
+
 for (const state of ["queued", "failed", "sent", "in-prompt", "uncertain"] as const) {
   test(`changing a ${state} answer restores exactly on undo and archives on commit`, async () => {
     const { decisions: api, add } = fixture();

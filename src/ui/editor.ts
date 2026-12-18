@@ -1,5 +1,4 @@
 import type { DecisionView } from "../protocol.js";
-import type { AnswerInput } from "../types.js";
 import {
   age,
   answerFor,
@@ -7,10 +6,12 @@ import {
   closeAnswer,
   delivery,
   initialChoice,
+  settledAction,
   summary,
   type Choice,
 } from "../view-model/inbox.js";
 import { button, el } from "./dom.js";
+import type { Actions } from "./surface.js";
 
 function settled(d: DecisionView) {
   const box = el("div", "settled");
@@ -42,7 +43,7 @@ function textarea(placeholder: string) {
   return input;
 }
 
-export function editor(parent: HTMLElement, d: DecisionView, submit: (input: AnswerInput) => void) {
+export function editor(parent: HTMLElement, d: DecisionView, actions: Actions) {
   const open = d.status === "open";
   const body = el("div", "editor");
   if (!open) parent.append(settled(d));
@@ -58,7 +59,7 @@ export function editor(parent: HTMLElement, d: DecisionView, submit: (input: Ans
   const footer = el("div", "footer");
   const closing = el("div", "closing");
   closing.hidden = true;
-  const close = () => submit(closeAnswer(reason.value));
+  const close = () => actions.answer(d, closeAnswer(reason.value));
   const cancelClose = () => {
     closing.hidden = true;
     footer.hidden = false;
@@ -74,7 +75,7 @@ export function editor(parent: HTMLElement, d: DecisionView, submit: (input: Ans
   function sendChoice(explicit: boolean) {
     if (!editing || !closing.hidden) return;
     const input = answerFor(choice, own.value, explicit);
-    if (input) submit(input);
+    if (input) actions.answer(d, input);
   }
   function sync() {
     own.hidden = choice !== "other";
@@ -125,8 +126,14 @@ export function editor(parent: HTMLElement, d: DecisionView, submit: (input: Ans
   function cancelChange() {
     editing = false;
     body.replaceChildren();
-    if (d.status !== "withdrawn" && d.delivery.state !== "undeliverable") {
-      body.append(button("Change answer", edit));
+    const action = settledAction(d);
+    if (action === "change") body.append(button("Change answer", edit));
+    else if (action) {
+      body.append(
+        button("Open that session", () => {
+          if (actions.active()) actions.host.ui.openPanel("decide", action);
+        }),
+      );
     }
   }
   function edit() {

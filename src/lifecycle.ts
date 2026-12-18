@@ -85,6 +85,13 @@ function choice(d: Decision, input: AnswerInput): AnswerInput {
 
 export function answer(d: Decision, input: AnswerInput, opId: string, now: number): Decision {
   if (d.status === "withdrawn" || d.status === "pending") throw new DecisionConflictError(d.id);
+  if (
+    (d.delivery.channel === "new-session" && d.delivery.state === "sent") ||
+    (d.answer?.kind === "option" &&
+      d.options.some((o) => o.id === d.answer?.optionId && o.startsSession))
+  ) {
+    throw new DecisionRuleError("This work continues in its own session. Make changes there.");
+  }
   const answer: Answer = {
     ...choice(d, input),
     revision: (d.answer?.revision ?? 0) + 1,

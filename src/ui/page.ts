@@ -172,7 +172,7 @@ function page(
         const header = el("div", "meta");
         header.append(source, toggleButton);
         article.append(back, header, el("h2", "title", d.title), el("p", "context", d.context));
-        form = editor(article, d, (input) => actions.answer(d, input));
+        form = editor(article, d, actions);
         detail.append(article);
       } else
         detail.append(
