@@ -26,7 +26,7 @@ export function fakeDecisions(...items: Decision[]) {
   }
   const unused = (): never => { throw new Error("Unexpected domain call"); };
   const decisions: DecisionsApi = {
-    dispatches: { list: unused, read: unused, admit: unused },
+    dispatches: { list: unused, read: unused, admit: unused, finish: unused, pendingSessions: unused },
     create: unused, answer: unused, undo: unused, commit: unused, commitOverdue: unused,
     agentResolve: unused, agentUpdate: unused,
     async list(filter) {

@@ -51,10 +51,13 @@ type DispatchRun = {
 };
 type InFlight = { source: DecisionSource; controller: AbortController; admitting: boolean };
 
-// Reuse the lowest free slot. Every live slot has at least one distinct decision,
-// so the journal stays bounded by decision capacity even after many corrections.
-function freeSlot(rows: Decision[]) {
-  const used = new Set(rows.filter((d) => unfinished(d) && frozenId(d)).map((d) => dispatchDelivery(d).journalSlot ?? 0));
+// Prepared rows reserve slots before admission. The journal owns them afterwards,
+// even if corrections replace every member's current delivery state.
+function freeSlot(rows: Decision[], journal: DispatchRecord[]) {
+  const used = new Set(journal.filter((r) => r.pendingSource).map((r) => r.journalSlot));
+  for (const row of rows) {
+    if (unfinished(row) && frozenId(row)) used.add(dispatchDelivery(row).journalSlot ?? 0);
+  }
   let index = 0;
   while (used.has(index)) index++;
   return index;
@@ -78,22 +81,30 @@ function sameSource(a: Decision, b: Decision) {
   return a.source.sessionId === b.source.sessionId && a.source.agentId === b.source.agentId;
 }
 
+type Batch = { rows: Decision[]; saved?: DispatchRecord };
+
 function nextBatch(
-  rows: Decision[], journal: DispatchRecord[], sourceBlocked: boolean, retries: Set<string>,
-): Decision[] {
-  const ready = rows.filter(unfinished).sort(commitOrder);
-  const launch = ready.find((d) => startsSession(d) && !retries.has(frozenId(d) ?? ""));
-  if (launch) return [launch];
-  if (sourceBlocked) return [];
+  rows: Decision[], journal: DispatchRecord[], busy: Set<string>, sourceBlocked: boolean, retries: Set<string>,
+): Batch | undefined {
+  const ready = rows.filter((d) => unfinished(d) && !busy.has(frozenId(d) ?? "")).sort(commitOrder);
+  const linked = new Set(ready.map(frozenId));
+  const outstanding = journal.filter((r) => !busy.has(r.batchId) && (r.pendingSource || linked.has(r.batchId)));
+  // A replay can have zero linked rows. Only the frozen record determines the
+  // message; the remaining rows are targets for delivery-state updates only.
+  const replay = (saved: DispatchRecord) => ({ saved, rows: ready.filter((d) => frozenId(d) === saved.batchId) });
+  const launch = outstanding.find((r) => r.channel === "new-session" && !retries.has(r.batchId));
+  if (launch) return replay(launch);
+  const fresh = ready.find((d) => startsSession(d) && !retries.has(frozenId(d) ?? ""));
+  if (fresh) return { rows: [fresh] };
+  if (sourceBlocked) return;
+  const saved = outstanding.find((r) => r.channel === "event");
+  if (saved) return retries.has(saved.batchId) ? undefined : replay(saved);
   const source = ready.filter((d) => !startsSession(d));
-  const linked = new Set(source.map(frozenId));
-  const id = journal.find((record) => linked.has(record.batchId))?.batchId ?? [...linked].find(Boolean);
-  if (id) {
-    return retries.has(id) ? [] : source.filter((d) => frozenId(d) === id);
-  }
+  const missing = source.map(frozenId).find(Boolean);
+  if (missing) return { rows: source.filter((d) => frozenId(d) === missing) };
   const first = source.find(committed);
-  if (!first) return [];
-  return source.filter((d) => committed(d) && sameSource(d, first)).slice(0, MAX_BATCH);
+  if (!first) return;
+  return { rows: source.filter((d) => committed(d) && sameSource(d, first)).slice(0, MAX_BATCH) };
 }
 
 function requeue(d: Delivery): Delivery {
@@ -117,14 +128,14 @@ async function reserveSession(api: OpenClawPluginApi, d: Decision, record: Dispa
   });
 }
 
-function freeze(batch: Decision[], admissionSequence: number): DispatchRecord {
+function freeze(batch: Decision[], admissionSequence: number, journalSlot: number): DispatchRecord {
   const first = batch[0];
   const fresh = startsSession(first);
   const batchId = crypto.randomUUID();
   const suffix = first.answer!.revision === 1 ? "" : `-r${first.answer!.revision}`;
   const { agentId, sessionKey, sessionId } = first.source;
   return {
-    batchId, admissionSequence, idempotencyKey: `decide:${batchId}`, agentId,
+    batchId, admissionSequence, journalSlot, pendingSource: first.source, idempotencyKey: `decide:${batchId}`, agentId,
     members: batch.map((d) => ({ id: d.id, answerRevision: d.answer!.revision })),
     channel: fresh ? "new-session" : "event",
     sessionKey: fresh ? `agent:${agentId}:decide-${first.id.toLowerCase()}${suffix}` : sessionKey,
@@ -149,13 +160,13 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     await decisions.retireSession(sessionKey, sessionId, RETIRED);
   }
 
-  async function prepare(batch: Decision[], record: DispatchRecord, journalSlot: number, signal: AbortSignal) {
+  async function prepare(batch: Decision[], record: DispatchRecord, signal: AbortSignal) {
     const claimed: Decision[] = [];
     try {
       for (const row of batch) {
         signal.throwIfAborted();
         claimed.push(await decisions.setDelivery(row.id, row.revision, withDispatchDelivery(row, {
-          ...requeue(dispatchDelivery(row)), journalSlot, preparing: true, batchId: record.batchId, channel: record.channel,
+          ...requeue(dispatchDelivery(row)), journalSlot: record.journalSlot, preparing: true, batchId: record.batchId, channel: record.channel,
           ...(record.channel === "new-session" ? { newSessionKey: record.sessionKey, reservedSessionId: record.sessionId } : {}),
         })));
       }
@@ -168,12 +179,10 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
   }
 
   async function dispatch(
-    batch: Decision[], journal: DispatchRecord[], journalSlot: number, run: DispatchRun, signal: AbortSignal,
+    { rows: batch, saved }: Batch, journal: DispatchRecord[], journalSlot: number, run: DispatchRun, signal: AbortSignal,
   ) {
     const first = batch[0];
-    const linked = frozenId(first);
-    const saved = journal.find((record) => record.batchId === linked);
-    if (linked && !saved) {
+    if (!saved && frozenId(first)) {
       // Only a preparation with no admission record can safely acquire a new key.
       await transitionBatch(decisions, batch, (d) => d.preparing ? requeue(d) : {
         ...d, state: "uncertain", awaitingSettlement: false, error: "No saved dispatch payload.",
@@ -182,23 +191,24 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
     }
     // The single source drain assigns the sequence at admission. Reusing a slot
     // always writes a higher sequence, preserving the high-water mark on restart.
-    const record = saved ?? freeze(batch, (journal.at(-1)?.admissionSequence ?? 0) + 1);
-    const frozen = saved ? batch : await prepare(batch, record, journalSlot, signal);
-    if (!frozen.length) return;
+    const record = saved ?? freeze(batch, (journal.at(-1)?.admissionSequence ?? 0) + 1, journalSlot);
+    const source = record.pendingSource ?? first.source;
+    const frozen = saved ? batch : await prepare(batch, record, signal);
+    if (!saved && !frozen.length) return;
     const { agentId, sessionKey, sessionId, channel, text, idempotencyKey } = record;
     const fresh = channel === "new-session";
     let admitted = !!saved;
     try {
       signal.throwIfAborted();
-      if (!(await captureSource(first.source))) return;
+      if (!(await captureSource(source))) return decisions.dispatches.finish(record);
       if (fresh && !saved) await reserveSession(api, first, record);
       const expectedTarget = await system.captureSessionEventTarget(agentId, sessionKey);
       if (fresh) {
         const generation = await system.captureSessionGeneration({ agentId, sessionKey });
         if (generation?.sessionId !== sessionId) throw new SessionCollision("The new session changed before delivery.");
       }
-      const generation = await captureSource(first.source);
-      if (!generation) return;
+      const generation = await captureSource(source);
+      if (!generation) return decisions.dispatches.finish(record);
       signal.throwIfAborted();
       // The journal guards members; also regroup if a different answer arrived during capture.
       if (!saved && ((!fresh && run.requested) || !(await decisions.dispatches.admit(frozen, record)))) {
@@ -207,20 +217,24 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       }
       admitted = true;
       signal.throwIfAborted();
-      const flight: InFlight = { source: first.source, controller: new AbortController(), admitting: !fresh };
+      const flight: InFlight = { source, controller: new AbortController(), admitting: !fresh };
       const eventSignal = AbortSignal.any([signal, flight.controller.signal]);
       const receipt = system.enqueueSessionEvent(text, {
         agentId, sessionKey, expectedTarget, idempotencyKey, abortSignal: eventSignal,
         ...(fresh ? { createIfMissing: true } : { presentation: "internal" }),
       });
       inFlight.set(record.batchId, flight);
-      run.work.push(settle({ flight, receipt, frozen, generation, record, eventSignal }).catch((error) => {
-        if (!eventSignal.aborted) retry(first.source.sessionKey, record.batchId, error);
-      }));
+      run.work.push(settle({ flight, receipt, frozen, generation, record, eventSignal })
+        .then(() => { if (!eventSignal.aborted) return decisions.dispatches.finish(record); })
+        .catch((error) => { if (!eventSignal.aborted) retry(source.sessionKey, record.batchId, error); })
+        .finally(() => { inFlight.delete(record.batchId); }));
     } catch (error) {
       if (signal.aborted) return;
-      if (error instanceof SessionCollision) return undeliverable(decisions, frozen, error.message);
-      if (archived(error)) return undeliverable(decisions, frozen, ARCHIVED);
+      if (error instanceof SessionCollision || archived(error)) {
+        await undeliverable(decisions, frozen, error instanceof SessionCollision ? error.message : ARCHIVED);
+        if (admitted) await decisions.dispatches.finish(record);
+        return;
+      }
       // A failed journal write can have an unknown outcome. Recovery reads it before choosing a key.
       if (admitted) await failed(frozen, error);
       throw error;
@@ -273,8 +287,6 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       }
       await failed(frozen, error);
       throw error;
-    } finally {
-      inFlight.delete(record.batchId);
     }
   }
 
@@ -320,10 +332,18 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
       const busy = new Set(inFlight.keys());
       const blocked = [...inFlight.values()].some((f) => f.admitting && f.source.sessionKey === sessionKey);
       const [rows, journal] = await Promise.all([decisions.list({ sessionKey }), decisions.dispatches.list(sessionKey)]);
-      const batch = nextBatch(rows.filter((d) => !busy.has(frozenId(d) ?? "")), journal, blocked, retries);
-      const first = batch[0];
-      if (!first || !scheduler || signal.aborted) return;
-      if (!frozenId(first) && !startsSession(first) && rows.some((d) => d.status === "pending" && sameSource(d, first))) {
+      const batch = nextBatch(rows, journal, busy, blocked, retries);
+      if (!batch || !scheduler || signal.aborted) return;
+      // A crash after storing a terminal result but before releasing the slot
+      // needs only cleanup. A correction, by contrast, has a different batch ID.
+      const saved = batch.saved;
+      if (saved && !batch.rows.length && rows.some(({ delivery }) =>
+        delivery.batchId === saved.batchId || delivery.sourceNotice?.batchId === saved.batchId)) {
+        await decisions.dispatches.finish(saved);
+        continue;
+      }
+      const first = batch.rows[0];
+      if (!batch.saved && !frozenId(first) && !startsSession(first) && rows.some((d) => d.status === "pending" && sameSource(d, first))) {
         // Commit, undo or withdrawal wakes us sooner. Don't race the undo service at commitAt.
         const wait = (first.answer!.committedAt ?? first.answer!.at) + MAX_BATCH_WAIT_MS - scheduler.now();
         if (wait > 0) {
@@ -331,8 +351,8 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
           return;
         }
       }
-      run.sessionId = first.source.sessionId;
-      await dispatch(batch, journal, freeSlot(rows), run, signal);
+      run.sessionId = (batch.saved?.pendingSource ?? first.source).sessionId;
+      await dispatch(batch, journal, freeSlot(rows, journal), run, signal);
     }
   }
 
@@ -398,6 +418,10 @@ export function createDelivery(api: OpenClawPluginApi, { decisions }: { decision
         if ((previous?.status === "pending" && decision.status !== "pending") ||
             (previous?.promptClaim && !decision.promptClaim && unfinished(decision))) kick(key);
       });
+      for (const key of await decisions.dispatches.pendingSessions()) {
+        if (scheduler !== ctx.scheduler) return;
+        recovering.add(key);
+      }
       for (const row of await decisions.list()) {
         if (scheduler !== ctx.scheduler) return;
         if (needsRetirement(row)) {
