@@ -29,6 +29,7 @@ export type Answer = {
   optionId?: string;
   text?: string;
   by: "person" | "agent";
+  committedAt?: number;
   at: number;
 };
 

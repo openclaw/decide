@@ -1,23 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { OpenClawPluginService } from "openclaw/plugin-sdk/plugin-entry";
+import { scheduled } from "./scheduler.js";
 import { createUndoService } from "../src/undo-service.js";
 import { caller, fixture } from "./core-fixtures.js";
 
 function setup() {
   const f = fixture();
-  const timers = new Map<() => Promise<void>, number>();
-  const service = createUndoService({
-    decisions: f.decisions,
-    now: f.now,
-    schedule(callback, delay) {
-      timers.set(callback, f.now() + delay);
-      return () => timers.delete(callback);
-    },
-  });
-  const ctx = { logger: { error: assert.fail } } as unknown as Parameters<
-    OpenClawPluginService["start"]
-  >[0];
+  const { ctx, timers, errors, tick } = scheduled(f.now);
+  const service = createUndoService({ decisions: f.decisions });
   const pending = async (key: string) => {
     const { id } = await f.add(key);
     return f.decisions.answer(id, 1, { kind: "close" });
@@ -25,17 +15,12 @@ function setup() {
   return {
     ...f,
     pending,
-    timers,
+    timers, errors,
     start: () => service.start(ctx),
     stop: () => service.stop!(ctx),
     async tick(time: number) {
       f.clock.time = time;
-      for (const [callback, at] of timers) {
-        if (at <= time) {
-          timers.delete(callback);
-          await callback();
-        }
-      }
+      await tick();
     },
   };
 }
@@ -47,6 +32,7 @@ test("startup commits overdue answers, schedules remaining absolute deadlines, a
   const b = await pending("later");
   clock.time = 6000;
   await start();
+  await tick(6000);
   assert.equal((await decisions.get(a.id))!.status, "closed");
   assert.deepEqual([...timers.values()], [8000]);
   await start();
@@ -103,4 +89,20 @@ test("live events during startup beat stale snapshots and stopping prevents late
   };
   await start();
   assert.equal(timers.size, 0);
+});
+
+test("an overdue commit retries after a transient write failure without a restart", async () => {
+  const { start, stop, timers, decisions, pending, tick, store, errors } = setup();
+  const row = await pending("retry");
+  await start();
+  const apply = store.decisions.compareAndApply;
+  store.decisions.compareAndApply = async () => { throw new Error("unavailable"); };
+  await tick(5000);
+  assert.match(errors[0], /unavailable/);
+  assert.deepEqual([...timers.values()], [35000]);
+  store.decisions.compareAndApply = apply;
+  await tick(35000);
+  assert.equal((await decisions.get(row.id))!.status, "closed");
+  assert.equal(timers.size, 0);
+  await stop();
 });

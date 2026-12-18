@@ -168,7 +168,7 @@ test("undo expires exactly at deadline, even before timer; overdue commit queues
   restarted.onChange((change) => events.push(change));
   const [committed] = await restarted.commitOverdue();
   assert.equal(committed.status, "answered");
-  assert.deepEqual(committed.answer, { ...option, at: 1000, revision: 1, by: "person" });
+  assert.deepEqual(committed.answer, { ...option, at: 1000, committedAt: now(), revision: 1, by: "person" });
   assert.deepEqual(committed.delivery, { state: "queued", answerRevision: 1, correction: false });
   assert.equal(events.length, 1);
   assert.deepEqual(events[0].decision, committed);
@@ -239,7 +239,7 @@ for (const state of ["queued", "failed", "sent", "in-prompt", "uncertain"] as co
     const again = await api.answer(id, 8, close);
     const final = await api.commit(id, again.pending!.opId);
     assert.deepEqual(final.history, [closed.answer, done.answer]);
-    assert.deepEqual(final.answer, { ...close, revision: 3, at: 1000, by: "person" });
+    assert.deepEqual(final.answer, { ...close, revision: 3, at: 1000, committedAt: 1000, by: "person" });
     assert.equal(final.delivery.correction, delivered);
     assert.equal(final.delivery.replacesRevision, delivered ? 1 : undefined);
   });
@@ -335,4 +335,18 @@ test("optional host properties persist as JSON and all subscribers see a success
   assert.equal("runId" in decision.source, false);
   assert.deepEqual(changes, [{ decision: await api.get(decision.id) }]);
   assert.equal(errors.length, 1);
+});
+
+test("Send now orders answers by actual commit, not click time", async () => {
+  const { commitOrder } = await import("../src/delivery-batch.js");
+  const { add, decisions, clock } = fixture();
+  const a = await add("a");
+  const b = await add("b");
+  const first = await decisions.answer(a.id, 1, text);
+  clock.time++;
+  const second = await decisions.answer(b.id, 1, text);
+  const sent = await decisions.commit(b.id, second.pending!.opId);
+  clock.time += UNDO_WINDOW_MS;
+  const later = await decisions.commit(a.id, first.pending!.opId);
+  assert.deepEqual([later, sent].sort(commitOrder).map((d) => d.id), [b.id, a.id]);
 });

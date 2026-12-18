@@ -6,7 +6,7 @@ export function committed(d: Decision): d is Decision & { answer: NonNullable<De
 }
 
 export function commitOrder(a: Decision, b: Decision): number {
-  return a.answer!.at - b.answer!.at || Number(a.id.slice(2)) - Number(b.id.slice(2));
+  return (a.answer!.committedAt ?? a.answer!.at) - (b.answer!.committedAt ?? b.answer!.at) || Number(a.id.slice(2)) - Number(b.id.slice(2));
 }
 
 export function startsSession(d: Decision): boolean {

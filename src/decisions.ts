@@ -160,13 +160,13 @@ export function createDecisionsWithStore(
     answer: (id, revision, input) =>
       mutate(id, (d) => lifecycle.answer(d, input, randomUUID(), now()), revision),
     undo: (id, opId) => mutate(id, (d) => lifecycle.undo(d, opId, now())),
-    commit: (id, opId) => mutate(id, (d) => lifecycle.commit(d, opId)),
+    commit: (id, opId) => mutate(id, (d) => lifecycle.commit(d, opId, now())),
     async commitOverdue(at = now()) {
       const committed: Decision[] = [];
       for (const { id, pending } of await list({ status: ["pending"] })) {
         if (!pending || pending.commitAt > at) continue;
         const next = await mutate(id, (d) =>
-          d.pending?.opId === pending.opId ? lifecycle.commit(d, pending.opId) : undefined,
+          d.pending?.opId === pending.opId ? lifecycle.commit(d, pending.opId, now()) : undefined,
         );
         if (next) committed.push(next);
       }

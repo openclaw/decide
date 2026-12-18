@@ -124,7 +124,7 @@ export function undo(d: Decision, opId: string, now: number): Decision {
   return { ...rest, ...previous };
 }
 
-export function commit(d: Decision, opId: string): Decision {
+export function commit(d: Decision, opId: string, now: number): Decision {
   const { answer } = pendingAnswer(d, opId);
   const { pending, ...rest } = d;
   const delivered = ["sent", "in-prompt", "uncertain", "not-needed"].includes(d.delivery.state);
@@ -137,7 +137,7 @@ export function commit(d: Decision, opId: string): Decision {
   return {
     ...rest,
     status: answer.kind === "close" ? "closed" : "answered",
-    answer,
+    answer: { ...answer, committedAt: now },
     history: d.answer ? [...d.history, d.answer] : d.history,
     delivery: {
       state: "queued",
