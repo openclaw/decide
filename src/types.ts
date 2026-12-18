@@ -64,6 +64,9 @@ export type Delivery = {
   newSessionKey?: string;
   correction?: boolean;
   replacesRevision?: number;
+  preparing?: boolean;
+  reservedSessionId?: string;
+  admitted?: boolean;
   awaitingSettlement?: boolean;
   sourceNotified?: boolean;
   at?: number;

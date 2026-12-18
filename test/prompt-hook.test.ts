@@ -16,7 +16,7 @@ function setup(...items: Decision[]) {
     agent: { events: { registerAgentEventSubscription(input: typeof subscription) { subscription = input; } } },
   } as unknown as OpenClawPluginApi;
   registerPromptHook(api, { decisions: store.decisions, delivery: {
-    service: { id: "test", start() {} }, cancelSession() {}, kick(key) { kicks.push(key); },
+    service: { id: "test", apiVersion: 2, start() {} }, cancelSession() {}, kick(key) { kicks.push(key); },
   } });
   const build = async (runId?: string, patch = {}) =>
     (await hooks.get("before_prompt_build")!({}, { ...caller, runId, ...patch }))?.prependContext;

@@ -1,3 +1,4 @@
+import type { DispatchRecord } from "./dispatch-record.js";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { DECISION_STORE_CAPACITY, type Decision } from "./types.js";
 
@@ -9,14 +10,16 @@ export type KeyedStore<T> = {
     key: string,
     comparison: string,
     intent: { operation: "update"; action: "set"; value: T },
+    options?: { conditions: { namespace: string; key: string; comparison: string }[] },
   ): Promise<{ status: "applied" | "unchanged" | "conflict" }>;
 };
 
 export type Catalog = { lastId: number; byCall: Record<string, string> };
-export type DecisionStore = { decisions: KeyedStore<Decision>; catalog: KeyedStore<Catalog> };
+export type DecisionStore = { decisions: KeyedStore<Decision>; catalog: KeyedStore<Catalog>; dispatches: KeyedStore<DispatchRecord> };
 
 export function runtimeStore(api: OpenClawPluginApi): DecisionStore {
-  let opened: DecisionStore | undefined;
+  let opened: Omit<DecisionStore, "dispatches"> | undefined;
+  let dispatches: DecisionStore["dispatches"] | undefined;
   function open() {
     if (api.registrationMode !== "full" && api.registrationMode !== "tool-discovery") {
       throw new Error("Decide requires runtime registration");
@@ -37,6 +40,14 @@ export function runtimeStore(api: OpenClawPluginApi): DecisionStore {
   return {
     get decisions() {
       return open().decisions;
+    },
+    get dispatches() {
+      open();
+      return (dispatches ??= api.runtime.state.openKeyedStoreV2<DispatchRecord>({
+        namespace: "decision-dispatches",
+        maxEntries: DECISION_STORE_CAPACITY,
+        overflowPolicy: "reject-new",
+      }));
     },
     get catalog() {
       return open().catalog;

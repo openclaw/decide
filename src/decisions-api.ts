@@ -55,6 +55,7 @@ export type DecisionChange = {
  * `Decision.revision`; a stale `expectedRevision` throws DecisionConflictError.
  */
 export interface DecisionsApi {
+  dispatches: ReturnType<typeof import("./dispatch-record.js").dispatchJournal>;
   create(input: CreateDecisionInput): Promise<{ decision: Decision; deduped: boolean }>;
   get(id: DecisionId): Promise<Decision | undefined>;
   list(filter?: DecisionListFilter): Promise<Decision[]>;

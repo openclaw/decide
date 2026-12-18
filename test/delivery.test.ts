@@ -1,246 +1,229 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { test } from "node:test";
-import type { OpenClawPluginApi, OpenClawPluginService } from "openclaw/plugin-sdk/plugin-entry";
-import { createDelivery } from "../src/delivery.js";
-import type { Decision } from "../src/types.js";
-import { fixture } from "./core-fixtures.js";
-import { caller, fakeDecisions, item } from "./delivery-fixture.js";
+import { caller } from "./core-fixtures.js";
+import { events, flush } from "./event-runtime.js";
 
-const ctx = {} as Parameters<OpenClawPluginService["start"]>[0];
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
-function deferred<T>() {
-  let resolve!: (result: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { resolve, promise };
-}
-
-type Options = Parameters<OpenClawPluginApi["runtime"]["system"]["enqueueSessionEvent"]>[1];
-function setup(...items: Decision[]) {
-  const store = fakeDecisions(...items);
-  const sessions = new Map([[caller.sessionKey, caller.sessionId]]);
-  const target = Object.freeze({});
-  const calls: Array<{
-    text: string; options: Options; snapshot: Decision[];
-    accept: (result: { ok: boolean; error?: string }) => void;
-    settle: (outcome: { status: string }) => void;
-  }> = [];
-  const api = {
-    config: {}, logger: { warn() {} },
-    runtime: {
-      agent: { session: {
-        resolveStorePath() { return "local"; },
-        async prepareSessionEntryPatch({ sessionKey, fallbackEntry, prepare }: {
-          sessionKey: string; fallbackEntry: { sessionId: string };
-          prepare: (row: object, context: object) => { sessionId: string } | null;
-        }) {
-          const id = sessions.get(sessionKey);
-          const patch = prepare(fallbackEntry, { existingEntry: id && { sessionId: id } });
-          if (patch) sessions.set(sessionKey, patch.sessionId);
-        },
-      } },
-      system: {
-        async captureSessionGeneration({ sessionKey }: { sessionKey: string }) {
-          const sessionId = sessions.get(sessionKey);
-          return sessionId ? { sessionId } : undefined;
-        },
-        async captureSessionEventTarget() { return target; },
-        enqueueSessionEvent(text: string, options: Options) {
-          const acceptance = deferred<{ ok: boolean }>();
-          const settlement = deferred<{ status: string }>();
-          calls.push({ text, options, accept: acceptance.resolve, settle: settlement.resolve, snapshot: [...store.rows.values()] });
-          return { accepted: acceptance.promise, settled: settlement.promise };
-        },
-      },
-    },
-  } as unknown as OpenClawPluginApi;
-  const engine = () => createDelivery(api, { decisions: store.decisions });
-  const start = async () => {
-    const delivery = engine();
-    await delivery.service.start(ctx);
-    await flush();
-    return () => delivery.service.stop!(ctx);
-  };
-  return { ...store, sessions, calls, target, start, api, engine };
-}
-
-test("passive items wait; a blocking commit freezes all queued rows before sending and serializes until settlement", async () => {
-  const { start, put, calls, target, rows } = setup(item(3), item(1));
-  const stop = await start();
+test("only scheduled work captures targets; blocking batches serialize in commit order through settlement", async () => {
+  const { start, answer, host, calls, get, target, store } = events();
+  const service = await start();
+  const scope = new AsyncLocalStorage<string>();
+  const captures: unknown[] = [];
+  host.capture = async () => { captures.push(scope.getStore()); };
+  await answer("first", "passive");
+  await service.fire();
   assert.equal(calls.length, 0);
-  put(item(2, { blocking: true }));
-  await flush();
+  await scope.run("closed client", () => answer("second"));
+  assert.equal(calls.length, 0);
+  await service.fire();
+  assert.deepEqual(captures, [undefined]);
   const first = calls[0];
-  assert.match(first.text, /D-1 .*\n- D-2 .*\n- D-3 /);
+  assert.match(first.text, /D-1 .*\n- D-2 /);
   assert.equal(first.options.expectedTarget, target);
   assert.equal(first.options.presentation, "internal");
   assert.equal(first.options.createIfMissing, undefined);
-  for (const row of first.snapshot) {
-    assert.equal(row.delivery.state, "queued");
-    assert.ok(row.delivery.batchId);
-    assert.equal(`decide:${row.delivery.batchId}`, first.options.idempotencyKey);
-  }
-  first.accept({ ok: true });
+  const [{ value: record }] = await store.dispatches.entries();
+  assert.deepEqual(record.members, [{ id: "D-1", answerRevision: 1 }, { id: "D-2", answerRevision: 1 }]);
+  assert.equal(record.text, first.text);
+  assert.equal(record.idempotencyKey, first.options.idempotencyKey);
+  assert.equal(record.sessionId, caller.sessionId);
+  first.accept();
   await flush();
-  assert.equal(rows.get("D-2")!.delivery.state, "sent");
-  put(item(4, { delivery: { state: "queued", correction: true } }));
-  await flush();
+  assert.equal((await get("D-2")).delivery.awaitingSettlement, true);
+  assert.equal((await get("D-2")).delivery.state, "uncertain");
+  await answer("third");
+  await service.fire();
   assert.equal(calls.length, 1);
-  first.settle({ status: "completed" });
+  first.settle();
   await flush();
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].text, /D-4 /);
+  assert.match(calls[1].text, /D-3 /);
   assert.doesNotMatch(calls[1].text, /D-1 /);
-  assert.equal(rows.get("D-2")!.delivery.awaitingSettlement, undefined);
-  await stop();
+  assert.equal((await get("D-2")).delivery.state, "sent");
+  await service.stop();
 });
 
 for (const accepted of [false, true]) {
-  test(`restart reuses frozen batch and key ${accepted ? "after" : "before"} acceptance`, async () => {
-    const { start, calls, put, rows } = setup(item(1, { blocking: true }));
-    const stop = await start();
-    if (accepted) calls[0].accept({ ok: true });
+  test(`restart reuses exact record ${accepted ? "after" : "before"} input commitment`, async () => {
+    const { start, restart, answer, calls, get } = events();
+    await answer("first");
+    const service = await start();
+    await service.fire();
+    if (accepted) calls[0].accept();
     await flush();
-    await stop();
-    put(item(2, { blocking: true }));
-    const stopNext = await start();
+    await service.stop();
+    await answer("later");
+    const next = await restart();
+    await next.fire();
     assert.equal(calls[0].options.idempotencyKey, calls[1].options.idempotencyKey);
     assert.equal(calls[0].text, calls[1].text);
-    calls[1].accept({ ok: true });
-    calls[1].settle({ status: "completed" });
-    await flush();
+    if (!accepted) {
+      calls[1].accept();
+      calls[1].settle();
+      await flush();
+    }
     assert.match(calls[2].text, /D-2 /);
-    assert.equal(rows.get("D-1")!.delivery.state, "sent");
-    await stopNext();
+    assert.equal((await get("D-1")).delivery.state, accepted ? "uncertain" : "sent");
+    await next.stop();
   });
 }
 
-for (const status of ["failed", "cancelled"]) {
-  test(`${status} settlement persists failure and retries the same key`, async (t) => {
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    const { start, calls, rows } = setup(item(1, { blocking: true }));
-    const stop = await start();
-    calls[0].accept({ ok: true });
-    calls[0].settle({ status });
+for (const status of ["failed", "cancelled"] as const) {
+  test(`${status} execution cannot be promoted to sent by an input-only replay`, async () => {
+    const { start, answer, calls, get, restart } = events();
+    await answer("first");
+    const service = await start();
+    await service.fire();
+    calls[0].accept();
+    calls[0].settle(status);
     await flush();
-    assert.equal(rows.get("D-1")!.delivery.state, "failed");
-    t.mock.timers.tick(30_000);
-    await flush();
-    assert.equal(rows.get("D-1")!.delivery.state, "queued");
+    assert.equal((await get("D-1")).delivery.state, "failed");
+    await service.fire(30_000);
     assert.equal(calls[0].options.idempotencyKey, calls[1].options.idempotencyKey);
-    await stop();
+    assert.equal((await get("D-1")).delivery.state, "uncertain");
+    assert.equal((await get("D-1")).delivery.awaitingSettlement, undefined);
+    await service.stop();
+    const next = await restart();
+    await next.fire();
+    assert.equal(calls.length, 2);
+    await next.stop();
   });
 }
 
-test("a reset between capture and enqueue retires the physical session without starting a turn", async () => {
-  const { start, sessions, calls, rows, api } = setup(item(1, { blocking: true }), item(2, { status: "open" }));
-  const capture = api.runtime.system.captureSessionEventTarget;
-  api.runtime.system.captureSessionEventTarget = async (...args) => {
-    sessions.set(caller.sessionKey, "replacement");
-    return capture(...args);
-  };
-  const stop = await start();
-  assert.equal(calls.length, 0);
-  assert.equal(rows.get("D-1")!.delivery.state, "undeliverable");
-  assert.equal(rows.get("D-2")!.status, "withdrawn");
-  await stop();
+for (const undo of [true, false]) {
+  test(`change${undo ? " and undo" : ""} before admission invalidates the entire prepared batch`, async () => {
+    const { start, answer, calls, get, decisions, host } = events();
+    await answer("one", "passive");
+    await answer("two");
+    let oldKey = "";
+    host.capture = async () => {
+      host.capture = async () => {};
+      const row = await get("D-1");
+      oldKey = `decide:${row.delivery.batchId}`;
+      const change = await decisions.answer(row.id, row.revision, { kind: "text", text: "new answer" });
+      if (undo) await decisions.undo(row.id, change.pending!.opId);
+      else await decisions.commit(row.id, change.pending!.opId);
+    };
+    const service = await start();
+    await service.fire();
+    assert.equal(calls.length, 1);
+    assert.notEqual(calls[0].options.idempotencyKey, oldKey);
+    assert.match(calls[0].text, /D-2 /);
+    assert.match(calls[0].text, undo ? /D-1 .*Proceed/ : /D-1 .*new answer/);
+    assert.doesNotMatch(calls[0].text, /changed: was/);
+    await service.stop();
+  });
+}
+
+test("a post-admission edit cannot shrink replay or let a late receipt settle the correction", async () => {
+  const { start, answer, calls, get, decisions, restart } = events();
+  await answer("one", "passive");
+  await answer("two");
+  const service = await start();
+  await service.fire();
+  const row = await get("D-1");
+  const change = await decisions.answer(row.id, row.revision, { kind: "text", text: "replacement" });
+  const changed = await decisions.commit(row.id, change.pending!.opId);
+  assert.equal(changed.delivery.correction, true);
+  calls[0].accept();
+  await flush();
+  await service.stop();
+  const next = await restart();
+  await next.fire();
+  assert.equal(calls[1].text, calls[0].text);
+  assert.equal(calls[1].options.idempotencyKey, calls[0].options.idempotencyKey);
+  assert.match(calls[2].text, /changed: was "Proceed", now "replacement"/);
+  assert.notEqual(calls[2].options.idempotencyKey, calls[0].options.idempotencyKey);
+  assert.equal((await get("D-2")).delivery.state, "uncertain");
+  await next.stop();
 });
 
-test("restart recovers abandoned prompts; missing sources are retired even for passive answers", async () => {
-  const { start, sessions, rows, calls } = setup(item(1, { delivery: {
-    state: "in-prompt", channel: "prompt", batchId: "orphan", runId: "gone",
-  } }));
-  const stop = await start();
-  assert.equal(rows.get("D-1")!.delivery.state, "uncertain");
-  await stop();
-  sessions.clear();
-  const stopNext = await start();
-  assert.equal(rows.get("D-1")!.delivery.state, "undeliverable");
+test("a reset between capture and enqueue retires the physical session without starting a turn", async () => {
+  const { start, answer, add, sessions, calls, get, host } = events();
+  await answer("one");
+  await add("open");
+  host.capture = async () => { sessions.set(caller.sessionKey, "replacement"); };
+  const service = await start();
+  await service.fire();
   assert.equal(calls.length, 0);
-  await stopNext();
+  assert.equal((await get("D-1")).delivery.state, "undeliverable");
+  assert.equal((await get("D-2")).status, "withdrawn");
+  await service.stop();
 });
 
 test("new session reserves a normal row and uses ordinary, keyed presentation on replay", async () => {
-  const { start, calls, sessions, rows } = setup(item(1, { options: [{ id: "yes", label: "Start", startsSession: true }] }));
-  const stop = await start();
+  const { start, answer, calls, sessions, get, restart } = events();
+  await answer("one", "new");
+  const service = await start();
+  await service.fire();
   const key = "agent:main:decide-d-1";
-  assert.ok(sessions.get(key));
   const { options, text } = calls[0];
   assert.equal(options.sessionKey, key);
   assert.equal(options.agentId, "main");
   assert.equal(options.createIfMissing, true);
   assert.equal(options.presentation, undefined);
   assert.equal(options.idempotencyKey, `decide:${sessions.get(key)}`);
-  assert.match(text, /Question 1\?[\s\S]*Person's answer: "Start/);
-  await stop();
-  const stopNext = await start();
+  assert.match(text, /Question one\?[\s\S]*Person's answer: "Proceed/);
+  await service.stop();
+  const next = await restart();
+  await next.fire();
   assert.equal(calls[1].options.idempotencyKey, options.idempotencyKey);
-  calls[1].accept({ ok: true });
-  calls[1].settle({ status: "completed" });
+  calls[1].accept();
+  calls[1].settle();
   await flush();
-  const delivery = rows.get("D-1")!.delivery;
+  const delivery = (await get("D-1")).delivery;
   assert.equal(delivery.channel, "new-session");
   assert.equal(delivery.newSessionKey, key);
   assert.equal(delivery.state, "sent");
-  await stopNext();
+  await next.stop();
 });
 
-test("a new-session key collision cannot overwrite or send to someone else's session", async () => {
-  const { start, calls, sessions, rows } = setup(item(1, { options: [{ id: "yes", label: "Start", startsSession: true }] }));
+test("a new-session collision cannot overwrite or send to someone else's session", async () => {
+  const { start, answer, calls, sessions, get } = events();
+  await answer("one", "new");
   sessions.set("agent:main:decide-d-1", "unrelated");
-  const stop = await start();
+  const service = await start();
+  await service.fire();
   assert.equal(calls.length, 0);
   assert.equal(sessions.get("agent:main:decide-d-1"), "unrelated");
-  assert.equal(rows.get("D-1")!.delivery.state, "undeliverable");
-  await stop();
+  assert.equal((await get("D-1")).delivery.state, "undeliverable");
+  await service.stop();
 });
 
-test("a late settlement does not overwrite a changed answer", async () => {
-  const { start, calls, put, rows } = setup(item(1, { blocking: true }));
-  const stop = await start();
-  calls[0].accept({ ok: true });
+test("refused admission is not marked sent; stopping cancels the scheduled retry", async () => {
+  const { start, answer, calls, get } = events();
+  await answer("one");
+  const service = await start();
+  await service.fire();
+  calls[0].refuse();
   await flush();
-  put(item(1, { revision: 5, answer: { ...item(1).answer!, revision: 2, optionId: "no" },
-    delivery: { state: "queued", correction: true, replacesRevision: 1, answerRevision: 2 }, history: [item(1).answer!] }));
-  calls[0].settle({ status: "completed" });
-  await flush();
-  assert.equal(rows.get("D-1")!.delivery.state, "queued");
-  assert.notEqual(calls[1].options.idempotencyKey, calls[0].options.idempotencyKey);
-  assert.match(calls[1].text, /changed: was "Proceed", now "Stop"/);
-  await stop();
-});
-
-test("refused admission is not marked sent; stopping cancels the scheduled retry", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { start, calls, rows, changes } = setup(item(1, { blocking: true }));
-  const stop = await start();
-  calls[0].accept({ ok: false, error: "Not admitted" });
-  await flush();
-  assert.equal(rows.get("D-1")!.delivery.error, "Not admitted");
-  assert.ok(!changes.some((d) => d.delivery.state === "sent"));
-  await stop();
-  t.mock.timers.tick(30_000);
-  await flush();
+  assert.equal((await get("D-1")).delivery.error, "Not admitted");
+  assert.equal((await get("D-1")).delivery.state, "failed");
+  await service.stop();
+  await service.fire(30_000);
   assert.equal(calls.length, 1);
 });
 
-test("only the matching physical session can cancel pending work", async () => {
-  const { engine, calls, rows } = setup(item(1, { blocking: true }));
-  const delivery = engine();
-  await delivery.service.start(ctx);
-  await flush();
-  delivery.cancelSession(caller.sessionKey, "different");
+test("only a matching physical session can cancel; stop joins the cancelled work", async () => {
+  const { start, answer, calls, host } = events();
+  host.cancelOnAbort = false;
+  await answer("one");
+  const service = await start();
+  await service.fire();
+  service.engine.cancelSession(caller.sessionKey, "different");
   assert.equal(calls[0].options.abortSignal?.aborted, false);
-  delivery.cancelSession(caller.sessionKey, caller.sessionId);
+  service.engine.cancelSession(caller.sessionKey, caller.sessionId);
   assert.equal(calls[0].options.abortSignal?.aborted, true);
-  calls[0].accept({ ok: true });
+  let done = false;
+  const stop = Promise.resolve(service.stop()).then(() => { done = true; });
   await flush();
-  assert.notEqual(rows.get("D-1")!.delivery.state, "sent");
-  await delivery.service.stop!(ctx);
+  assert.equal(done, false);
+  calls[0].settle("cancelled");
+  await stop;
+  assert.equal(done, true);
 });
 
 test("repeated corrections reference only the answer settled in conversation and its effects", async () => {
-  const { decisions, add } = fixture();
-  const { api, calls } = setup();
+  const { decisions, add, calls, start } = events();
   const first = await add("tool", caller, { blocking: false });
   await decisions.agentResolve(first.id, caller, "Original answer");
   let current = await decisions.agentUpdate(first.id, caller, { effects: [{ text: "Applied original" }] });
@@ -251,12 +234,11 @@ test("repeated corrections reference only the answer settled in conversation and
       current = await decisions.agentUpdate(first.id, caller, { effects: [{ text: "Unrelated effect" }] });
     }
   }
-  const delivery = createDelivery(api, { decisions });
-  await delivery.service.start(ctx);
-  await flush();
+  const service = await start();
+  await service.fire();
   assert.equal(calls.length, 1);
   assert.match(calls[0].text, /changed: was "Original answer", now "Final answer"\. You already did: "Applied original"/);
   assert.doesNotMatch(calls[0].text, /Unsent change|Unrelated effect/);
   assert.equal((await decisions.get(first.id))!.delivery.replacesRevision, 1);
-  await delivery.service.stop!(ctx);
+  await service.stop();
 });

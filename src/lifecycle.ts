@@ -124,11 +124,11 @@ export function undo(d: Decision, opId: string, now: number): Decision {
   return { ...rest, ...previous };
 }
 
-export function commit(d: Decision, opId: string, now: number): Decision {
+export function commit(d: Decision, opId: string, now: number, admitted = false): Decision {
   const { answer } = pendingAnswer(d, opId);
   const { pending, ...rest } = d;
-  const delivered = ["sent", "in-prompt", "uncertain", "not-needed"].includes(d.delivery.state);
-  const unsentCorrection = d.delivery.state === "queued" && d.delivery.correction === true;
+  const delivered = admitted || !!d.delivery.admitted || ["sent", "in-prompt", "uncertain", "not-needed"].includes(d.delivery.state);
+  const unsentCorrection = !delivered && d.delivery.correction === true;
   const replacesRevision = delivered
     ? d.answer?.revision
     : unsentCorrection

@@ -1,10 +1,11 @@
 import type { DecisionStore, KeyedStore } from "./store.js";
-import { DECISION_STORE_CAPACITY } from "./types.js";
+import { DECISION_STORE_CAPACITY, type Decision } from "./types.js";
 
-function memoryNamespace<T>(capacity: number): KeyedStore<T> {
+function memoryNamespace<T>(capacity: number, versionOf?: (key: string) => string) {
   const rows = new Map<string, { value: T; comparison: string }>();
   let version = 0;
   return {
+    versionOf: (key: string) => rows.get(key)?.comparison ?? "absent",
     async lookup(key) {
       return structuredClone(rows.get(key)?.value);
     },
@@ -15,7 +16,10 @@ function memoryNamespace<T>(capacity: number): KeyedStore<T> {
       const row = rows.get(key);
       return { value: structuredClone(row?.value), comparison: row?.comparison ?? "absent" };
     },
-    async compareAndApply(key, comparison, { value }) {
+    async compareAndApply(key, comparison, { value }, options) {
+      if (options?.conditions.some((c) => c.namespace !== "decisions" || versionOf?.(c.key) !== c.comparison)) {
+        return { status: "conflict" };
+      }
       const row = rows.get(key);
       if ((row?.comparison ?? "absent") !== comparison) return { status: "conflict" };
       if (!row && rows.size >= capacity) {
@@ -24,9 +28,10 @@ function memoryNamespace<T>(capacity: number): KeyedStore<T> {
       rows.set(key, { value: structuredClone(value), comparison: String(++version) });
       return { status: "applied" };
     },
-  };
+  } satisfies KeyedStore<T> & { versionOf(key: string): string };
 }
 
 export function createMemoryStore(capacity = DECISION_STORE_CAPACITY): DecisionStore {
-  return { decisions: memoryNamespace(capacity), catalog: memoryNamespace(1) };
+  const decisions = memoryNamespace<Decision>(capacity);
+  return { decisions, catalog: memoryNamespace(1), dispatches: memoryNamespace(capacity, decisions.versionOf) };
 }

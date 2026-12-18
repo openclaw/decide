@@ -7,6 +7,7 @@ import {
   type DecisionChange,
   type DecisionsApi,
 } from "./decisions-api.js";
+import { dispatchJournal } from "./dispatch-record.js";
 import * as lifecycle from "./lifecycle.js";
 import { runtimeStore, type DecisionStore, type KeyedStore } from "./store.js";
 import {
@@ -48,6 +49,7 @@ export function createDecisionsWithStore(
     onError = console.error,
   }: { now?: () => number; onError?: (error: unknown) => void } = {},
 ): DecisionsApi {
+  const dispatches = dispatchJournal(store);
   const listeners = new Set<(change: DecisionChange) => void>();
   function notify(change: DecisionChange) {
     for (const listener of listeners) {
@@ -144,6 +146,12 @@ export function createDecisionsWithStore(
     return persist({ ...decision, revision: previous.revision + 1 }, comparison, previous);
   }
 
+  async function commit(id: string, opId: string) {
+    const current = await store.decisions.lookup(id);
+    const admitted = current?.delivery.preparing && !!(await dispatches.read(current));
+    return mutate(id, (d) => lifecycle.commit(d, opId, now(), admitted));
+  }
+
   // Serialize allocations so the blocking cap includes all preceding inserts.
   let creating = Promise.resolve();
   return {
@@ -160,15 +168,17 @@ export function createDecisionsWithStore(
     answer: (id, revision, input) =>
       mutate(id, (d) => lifecycle.answer(d, input, randomUUID(), now()), revision),
     undo: (id, opId) => mutate(id, (d) => lifecycle.undo(d, opId, now())),
-    commit: (id, opId) => mutate(id, (d) => lifecycle.commit(d, opId, now())),
+    dispatches,
+    commit,
     async commitOverdue(at = now()) {
       const committed: Decision[] = [];
       for (const { id, pending } of await list({ status: ["pending"] })) {
         if (!pending || pending.commitAt > at) continue;
-        const next = await mutate(id, (d) =>
-          d.pending?.opId === pending.opId ? lifecycle.commit(d, pending.opId, now()) : undefined,
-        );
-        if (next) committed.push(next);
+        try {
+          committed.push(await commit(id, pending.opId));
+        } catch (error) {
+          if (!(error instanceof DecisionConflictError)) throw error;
+        }
       }
       return committed;
     },
