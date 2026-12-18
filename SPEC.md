@@ -76,9 +76,21 @@ Copy rules: no tags or badges in the list, no static hint text next to buttons, 
 
 A panel beside the existing session chat, registered with `host.ui.registerPanel`. It lists that session's open decisions with one button per option (irreversible options open the decision on the Decide page instead), and a collapsed "N decided" list. "Open the session" on the Decide page uses `host.ui.openPanel("decide", { sessionKey, agentId })`, which opens the real session with this panel beside it.
 
-### 4.3 Transcript
+### 4.3 Inline decision card
 
-No custom rendering in the prototype. The `decision_add` tool call appears as an ordinary tool call.
+`decision_add` returns a version 1 `decision-card` inline view with just `{ id }`. The host binds the actual tool invocation, including a nested Tool Search call. The agent and text-only clients get a summary with the ID, effective blocking flag, dedupe flag, any cap downgrade, whether to stop or keep working, and how the answer will arrive. The tool output schema describes the inline details, including optional host-bound invocation metadata; the feature handler returns the structured domain result.
+
+Mounting or scrolling back into history reads `decide.get` for the source session and exact tool call. The card follows the same change events, connection lifecycle and revision guards as the page and panel. Mounting never submits an answer.
+
+- **Open:** question, context and option buttons, with recommendation, irreversible and new-session marks. Safe options answer directly. Irreversible choices require explicit Send in the shared editor. “Answer in my own words” opens that editor with the text box focused. Closing allows an optional reason.
+- **Pending:** the same four-second Undo and Send now strip, including after a remount. Undo restores the previous state.
+- **Answered, closed, withdrawn or settled in chat:** one expandable line with the outcome. Expand for the details, effects, and Change answer when allowed. A change uses the existing `decide.answer` correction path, not a second decision.
+
+### 4.4 Transcript delivery receipts
+
+After a source event completes with execution confirmed, Decide posts one transcript-only `decision-receipt` notice (version 1). This includes the source notification of a launched session, not the launch itself. The notice says “You answered D-16, D-15, D-17 in Decide.” Its data contains only ordered `{ id, answerRevision }` references from the frozen batch. The idempotency key is the event key plus `:receipt`. Posting uses the generation checked before enqueue, omits both `deliver` and `systemEvent`, and is best effort: failures are logged and dropped, never changing delivery or starting a turn.
+
+The host mounts the disclosure only on expansion. `decide.receipt` checks the source agent and session and reads the named committed answers, including earlier revisions after a correction. Only effects for that revision appear, refreshed on change. Closing disposes the view and its subscriptions. Without a permitted renderer the text remains. There is no header badge.
 
 ## 5. Data model
 
@@ -150,7 +162,7 @@ One named `api.registerTool` factory exposes the three operations using their fe
 `decision_add`: `title`, `context`, `options` (2–6, at most one recommended, recommended never irreversible), `blocking`, optional `urgency`.
 - Deduplicated by `toolCallId`: a retried call returns the existing decision.
 - At most 3 open blocking decisions per session; extra ones are stored non-blocking, and the result says so.
-- Returns the ID and the effective `blocking` value. The description tells the agent: use this only when you need a person's judgment; give real options with your recommendation; if blocking, end your turn after calling it.
+- Returns the inline reference and summary described in §4.3. The description tells the agent: use this only when you need a person's judgment; give real options with your recommendation; if blocking, end your turn after calling it.
 
 `decision_resolve`: `id`, `summary`. For decisions the person settled in the conversation. Only for open decisions whose `source.sessionKey` and `sessionId` match the caller. Records `by: "agent"`, delivery `not-needed`.
 
@@ -213,7 +225,7 @@ A gateway method `decide.transcript` calls `api.runtime.subagent.getSessionMessa
 
 Prototype: Decide is for the gateway owner only.
 
-- Human operations are plugin gateway methods (`decide.list`, `decide.get`, `decide.answer`, `decide.undo`, `decide.commitNow`, `decide.change`, `decide.transcript`) registered with `scope: "operator.admin"`. The browser calls them with `host.request`.
+- Human operations are plugin gateway methods (`decide.list`, `decide.get`, `decide.receipt`, `decide.answer`, `decide.undo`, `decide.commitNow`, `decide.transcript`) registered with `scope: "operator.admin"`. The browser calls them with `host.request`.
 - Agent operations are feature-contract tools that reject non-tool sources and are confined to the caller's own session.
 - Feature events carry no content: `changed { revision, sessionKey? }`. The page refetches.
 
