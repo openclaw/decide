@@ -159,7 +159,15 @@
   .decide-article > .decide-link { margin-bottom: 12px; }
   .decide-list { border: 0; }
 }
-.decide-inline { height: auto; border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; background: var(--card); }
+.decide-inline {
+  /* The host's inline slot sizes to its content. Size the card from its own content,
+     capped, and keep words intact; inline-size containment would collapse it to zero width. */
+  container-type: normal;
+  width: auto;
+  max-width: 40rem;
+  overflow-wrap: break-word;
+  height: auto; border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; background: var(--card);
+}
 .decide-inline .decide-empty { padding: 4px; }
 .decide-inline .decide-title { margin: 0; font-size: 16px; }
 .decide-inline .decide-context { margin: 6px 0 12px; }
