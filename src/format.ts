@@ -1,0 +1,40 @@
+import type { Answer, Decision } from "./types.js";
+
+function quote(text: string): string {
+  return JSON.stringify(text).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+
+function describe(decision: Decision, answer: Answer): string {
+  if (answer.kind === "close") {
+    return `closed without an answer${answer.text ? `: ${quote(answer.text)}` : ""}`;
+  }
+  if (answer.kind === "option") {
+    const option = decision.options.find((item) => item.id === answer.optionId);
+    return quote(option?.label ?? answer.optionId ?? "");
+  }
+  return quote(answer.text ?? "");
+}
+
+function resolvedLine(decision: Decision): string {
+  const { id, answer, delivery, history, effects } = decision;
+  if (!answer) throw new Error(`${id} has no committed answer`);
+  const current = describe(decision, answer);
+  const previous = history.at(-1);
+  if (delivery.correction && previous) {
+    const earlier = effects.filter((effect) => effect.answerRevision < answer.revision);
+    const acted = earlier.length ? ` You already did: ${earlier.map((effect) => quote(effect.text)).join("; ")}.` : "";
+    return `- ${id} changed: was ${describe(decision, previous)}, now ${current}.${acted} Undo what you can and say what you can't.`;
+  }
+  return `- ${id} ${quote(decision.title)} → ${current}`;
+}
+
+export function formatAnswers(decisions: Decision[]): string {
+  return ["Decisions resolved in Decide:", ...decisions.map(resolvedLine), "Report what you did with decision_update."].join("\n");
+}
+
+export function formatOpen(decisions: Decision[]): string {
+  return [
+    "Open decisions in Decide (use decision_resolve if the person settles one in this conversation):",
+    ...decisions.map((item) => `- ${item.id} (${item.blocking ? "blocking" : "advisory"}) ${quote(item.title)}`),
+  ].join("\n");
+}
