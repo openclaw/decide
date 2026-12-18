@@ -1,0 +1,220 @@
+import { DecisionConflictError, DecisionRuleError } from "./decisions-api.js";
+import {
+  MAX_OPEN_BLOCKING_PER_SESSION,
+  UNDO_WINDOW_MS,
+  type AgentCaller,
+  type AgentUpdatePatch,
+  type Answer,
+  type AnswerInput,
+  type CreateDecisionInput,
+  type Decision,
+  type Delivery,
+} from "./types.js";
+
+function required(value: string, name: string): string {
+  if (typeof value !== "string" || !value.trim())
+    throw new DecisionRuleError(`${name} is required`);
+  return value.trim();
+}
+
+export function newDecision(
+  id: string,
+  input: CreateDecisionInput,
+  all: Decision[],
+  now: number,
+): Decision {
+  const { source, options } = input;
+  required(source.sessionKey, "Session key");
+  required(source.sessionId, "Session ID");
+  required(source.toolCallId, "Tool call ID");
+  required(input.title, "Title");
+  required(input.context, "Context");
+  if (options.length < 2 || options.length > 6) throw new DecisionRuleError("Provide 2–6 options");
+  const ids = new Set<string>();
+  for (const option of options) {
+    const key = required(option.id, "Option ID");
+    required(option.label, "Option label");
+    if (ids.has(key)) throw new DecisionRuleError("Option IDs must be unique");
+    ids.add(key);
+    if (option.irreversible && option.recommended) {
+      throw new DecisionRuleError("Irreversible options cannot be recommended");
+    }
+  }
+  if (options.filter((option) => option.recommended).length > 1) {
+    throw new DecisionRuleError("Recommend at most one option");
+  }
+  const blocking = all.filter(
+    (d) =>
+      d.blocking &&
+      (d.status === "open" || d.status === "pending") &&
+      d.source.sessionKey === source.sessionKey &&
+      d.source.sessionId === source.sessionId,
+  );
+  return {
+    ...input,
+    id,
+    revision: 1,
+    status: "open",
+    createdAt: now,
+    blocking: input.blocking && blocking.length < MAX_OPEN_BLOCKING_PER_SESSION,
+    history: [],
+    effects: [],
+    delivery: { state: "none" },
+  };
+}
+
+function choice(d: Decision, input: AnswerInput): AnswerInput {
+  switch (input.kind) {
+    case "option":
+      if (!d.options.some((o) => o.id === input.optionId))
+        throw new DecisionRuleError("Unknown option");
+      return { kind: "option", optionId: input.optionId };
+    case "text":
+      return { kind: "text", text: required(input.text, "Answer") };
+    case "close": {
+      if (input.text !== undefined && typeof input.text !== "string") {
+        throw new DecisionRuleError("Close reason must be text");
+      }
+      const text = input.text?.trim();
+      return text ? { kind: "close", text } : { kind: "close" };
+    }
+    default:
+      throw new DecisionRuleError("Unknown answer kind");
+  }
+}
+
+export function answer(d: Decision, input: AnswerInput, opId: string, now: number): Decision {
+  if (d.status === "withdrawn" || d.status === "pending") throw new DecisionConflictError(d.id);
+  const answer: Answer = {
+    ...choice(d, input),
+    revision: (d.answer?.revision ?? 0) + 1,
+    by: "person",
+    at: now,
+  };
+  return {
+    ...d,
+    status: "pending",
+    pending: {
+      opId,
+      answer,
+      commitAt: now + UNDO_WINDOW_MS,
+      previous: d.answer ? { status: d.status, answer: d.answer } : { status: d.status },
+    },
+  };
+}
+
+function pendingAnswer(d: Decision, opId: string) {
+  if (d.status !== "pending" || !d.pending || d.pending.opId !== opId) {
+    throw new DecisionConflictError(d.id, "This answer is no longer pending");
+  }
+  return d.pending;
+}
+
+export function undo(d: Decision, opId: string, now: number): Decision {
+  const { commitAt, previous } = pendingAnswer(d, opId);
+  if (now >= commitAt) throw new DecisionConflictError(d.id, "The undo window has expired");
+  const { pending, ...rest } = d;
+  return { ...rest, ...previous };
+}
+
+export function commit(d: Decision, opId: string): Decision {
+  const { answer } = pendingAnswer(d, opId);
+  const { pending, ...rest } = d;
+  const correction = ["sent", "in-prompt", "uncertain"].includes(d.delivery.state);
+  return {
+    ...rest,
+    status: answer.kind === "close" ? "closed" : "answered",
+    answer,
+    history: d.answer ? [...d.history, d.answer] : d.history,
+    delivery: { state: "queued", answerRevision: answer.revision, correction },
+  };
+}
+
+function checkCaller(d: Decision, caller: AgentCaller) {
+  if (d.source.sessionKey !== caller.sessionKey || d.source.sessionId !== caller.sessionId) {
+    throw new DecisionRuleError("This decision belongs to a different session");
+  }
+}
+
+export function agentResolve(
+  d: Decision,
+  caller: AgentCaller,
+  summary: string,
+  now: number,
+): Decision {
+  checkCaller(d, caller);
+  if (d.status !== "open") throw new DecisionConflictError(d.id);
+  return {
+    ...d,
+    status: "answered",
+    answer: { kind: "text", text: required(summary, "Summary"), revision: 1, by: "agent", at: now },
+    delivery: { state: "not-needed", answerRevision: 1 },
+  };
+}
+
+function withdraw(d: Decision, reason: string, now: number): Decision {
+  if (d.status !== "open" && d.status !== "pending") throw new DecisionConflictError(d.id);
+  const { pending, ...rest } = d;
+  return {
+    ...rest,
+    status: "withdrawn",
+    withdrawnReason: required(reason, "Reason"),
+    withdrawnAt: now,
+  };
+}
+
+export function agentUpdate(
+  d: Decision,
+  caller: AgentCaller,
+  patch: AgentUpdatePatch,
+  now: number,
+): Decision {
+  checkCaller(d, caller);
+  if (d.status === "withdrawn") throw new DecisionConflictError(d.id);
+  if (patch.context === undefined && !patch.withdraw && !patch.effects?.length) {
+    throw new DecisionRuleError("Supply context, effects or a withdrawal reason");
+  }
+  let next = d;
+  if (patch.context !== undefined) {
+    if (d.status !== "open") throw new DecisionRuleError("Only open decisions accept context");
+    next = { ...next, context: required(patch.context, "Context") };
+  }
+  if (patch.effects?.length) {
+    if (!d.answer) throw new DecisionRuleError("An effect requires a committed answer");
+    const answerRevision = d.answer.revision;
+    const effects = patch.effects.map((effect) => ({
+      ...effect,
+      text: required(effect.text, "Effect"),
+      answerRevision,
+      at: now,
+    }));
+    next = { ...next, effects: [...d.effects, ...effects] };
+  }
+  return patch.withdraw ? withdraw(next, patch.withdraw.reason, now) : next;
+}
+
+export function needsRetirement(d: Decision): boolean {
+  return (
+    d.status === "open" ||
+    d.status === "pending" ||
+    ((d.status === "answered" || d.status === "closed") &&
+      ["queued", "failed", "uncertain"].includes(d.delivery.state))
+  );
+}
+
+export function retire(d: Decision, reason: string, now: number): Decision | undefined {
+  if (!needsRetirement(d)) return;
+  if (d.status === "open" || d.status === "pending") return withdraw(d, reason, now);
+  return { ...d, delivery: { ...d.delivery, state: "undeliverable", error: reason, at: now } };
+}
+
+export function setDelivery(d: Decision, delivery: Delivery): Decision {
+  if (
+    !d.answer ||
+    d.status === "withdrawn" ||
+    (delivery.answerRevision !== undefined && d.answer.revision !== delivery.answerRevision)
+  ) {
+    throw new DecisionConflictError(d.id);
+  }
+  return { ...d, delivery };
+}

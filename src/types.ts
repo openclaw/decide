@@ -90,6 +90,7 @@ export type Decision = {
   delivery: Delivery;
   effects: Effect[];
   withdrawnReason?: string;
+  withdrawnAt?: number;
 };
 
 export type CreateDecisionInput = {
