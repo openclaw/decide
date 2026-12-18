@@ -1,0 +1,777 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com https://fonts.bunny.net; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com https://fonts.bunny.net; font-src data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com https://fonts.bunny.net; img-src data:; media-src data: https: blob:; connect-src 'none';"><title>Decide — UX mockup</title><style>:root{color-scheme:light dark;
+--surface:#faf9f7;--card:#ffffff;--elevated:#ffffff;
+--text:#403c35;--text-strong:#211e1a;--muted:#6e6960;
+--border:#e8e4dc;--border-strong:#d6d0c5;
+--accent:#bd4531;--accent-fill:#bd4531;--accent-fg:#ffffff;
+--ok:#15803d;--warn:#b45309;--danger:#dc2626;--info:#2563eb;
+--radius:10px;
+--radius-full:9999px;--scrollbar-size:12px;--scrollbar-thumb:color-mix(in srgb,var(--muted) 10%,transparent);
+--scrollbar-thumb-near:color-mix(in srgb,var(--muted) 16%,transparent);
+--scrollbar-thumb-hover:color-mix(in srgb,var(--muted) 64%,transparent);
+--font-body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+--accent-subtle:color-mix(in srgb,var(--accent) 10%,transparent);
+--ok-subtle:color-mix(in srgb,var(--ok) 10%,transparent);
+--warn-subtle:color-mix(in srgb,var(--warn) 12%,transparent);
+--danger-subtle:color-mix(in srgb,var(--danger) 10%,transparent);
+--info-subtle:color-mix(in srgb,var(--info) 10%,transparent)}
+@media (prefers-color-scheme:dark){:root{
+--surface:#0e1015;--card:#161920;--elevated:#191c24;
+--text:#d4d4d8;--text-strong:#f4f4f5;--muted:#8b8b94;
+--border:#1e2028;--border-strong:#2e3040;
+--accent:#ff5c5c;--accent-fill:#d13c3c;--accent-fg:#ffffff;
+--ok:#22c55e;--warn:#f59e0b;--danger:#ef4444;--info:#3b82f6}}
+*{box-sizing:border-box}@supports not selector(::-webkit-scrollbar-thumb){*{scrollbar-color:var(--scrollbar-thumb) transparent;scrollbar-width:thin}*:hover{scrollbar-color:var(--scrollbar-thumb-near) transparent}}html,body{margin:0}::-webkit-scrollbar{width:var(--scrollbar-size);height:var(--scrollbar-size);background:var(--surface)}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-button{display:none}::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);background-clip:content-box;border:var(--scrollbar-thumb-inset,calc(var(--scrollbar-size)/4)) solid transparent;border-radius:var(--radius-full)}@property --scrollbar-hover{syntax:"<integer>";inherits:false;initial-value:0}:hover{--scrollbar-hover:1}:hover::-webkit-scrollbar-thumb{background-color:var(--scrollbar-thumb-near)}::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:var(--scrollbar-thumb-hover)}.openclaw-chat-host,.openclaw-chat-host body{scrollbar-width:none}.openclaw-chat-host::-webkit-scrollbar,.openclaw-chat-host body::-webkit-scrollbar{display:none}
+body{display:flow-root;font:14px/1.5 var(--font-body);color:var(--text)}
+h1,h2,h3{margin:0 0 8px;color:var(--text-strong);font-weight:600}
+h1{font-size:18px}h2{font-size:16px}h3{font-size:14px}
+p{margin:0 0 8px}
+a{color:var(--accent)}
+button{font:13px var(--font-body);color:var(--text);background:var(--card);border:1px solid var(--border-strong);border-radius:var(--radius);padding:6px 14px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--accent-fill);color:var(--accent-fg);border-color:transparent}
+input,select,textarea{font:13px var(--font-body);color:var(--text);background:var(--elevated);border:1px solid var(--border-strong);border-radius:var(--radius);padding:6px 10px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:4px 8px}
+td{padding:6px 8px;border-top:1px solid var(--border)}
+code,pre{font-family:var(--font-mono);font-size:12px;background:var(--card);border-radius:4px}
+code{padding:1px 5px}pre{padding:10px;overflow-x:auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.badge{display:inline-block;font-size:12px;padding:2px 10px;border-radius:999px;background:var(--accent-subtle);color:var(--accent)}
+.badge.ok{background:var(--ok-subtle);color:var(--ok)}
+.badge.warn{background:var(--warn-subtle);color:var(--warn)}
+.badge.danger{background:var(--danger-subtle);color:var(--danger)}
+.badge.info{background:var(--info-subtle);color:var(--info)}
+.metric{font-size:24px;font-weight:600;color:var(--text-strong)}
+.muted{color:var(--muted)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.svg-widget{display:grid;place-items:center}.svg-widget>svg{max-width:100%}</style></head><body><script>(()=>{if(!window.parent||window.parent===window||Object.prototype.hasOwnProperty.call(window,"openclaw"))return;const parent=window.parent;const post=parent.postMessage.bind(parent);const P=Promise;const then=P.prototype.then;const ErrorCtor=Error;const stringify=String;const freeze=Object.freeze;const define=Object.defineProperty;const push=Array.prototype.push;const shift=Array.prototype.shift;const listen=window.addEventListener.bind(window);const path=Event.prototype.composedPath;const prevent=Event.prototype.preventDefault;const test=RegExp.prototype.test;const later=setTimeout.bind(window);const cancel=clearTimeout.bind(window);const apply=Reflect.apply;const dataOf=Object.getOwnPropertyDescriptor(MessageEvent.prototype,"data").get;const c=new MessageChannel();const promptPost=c.port1.postMessage.bind(c.port1);(function installWidgetInspector(port             ) {
+  if (typeof document.elementFromPoint !== "function") {
+    return;
+  }
+  const listen = window.addEventListener.bind(window);
+  const post = port.postMessage.bind(port);
+  const call = Function.prototype.call.bind(Function.prototype.call);
+  const dataOf = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data") .get ;
+  const targetAt = document.elementFromPoint.bind(document);
+  const boundsOf = Element.prototype.getBoundingClientRect;
+  const attr = Element.prototype.getAttribute;
+  const tagOf = Object.getOwnPropertyDescriptor(Element.prototype, "localName") .get ;
+  const textOf = Object.getOwnPropertyDescriptor(Node.prototype, "textContent") .get ;
+  const slice = String.prototype.slice;
+  const stop = Event.prototype.stopImmediatePropagation;
+  const prevent = Event.prototype.preventDefault;
+  const raf = window.requestAnimationFrame.bind(window);
+  let inspection = 0;
+  let pointer                                      ;
+  let pending = false;
+  let lastHover = "";
+  const stringify = JSON.stringify;
+  const rectValues = ["left", "top", "right", "bottom"].map(
+    (key) => Object.getOwnPropertyDescriptor(DOMRectReadOnly.prototype, key) .get ,
+  );
+  const target = () => {
+    const element = pointer && targetAt(pointer.x, pointer.y);
+    if (!element) return;
+    const tag         = call(tagOf, element);
+    if (tag === "html" || tag === "body" || tag === "iframe") return;
+    const rect = call(boundsOf, element);
+    return {
+      element,
+      tag,
+      left: call(rectValues[0], rect),
+      top: call(rectValues[1], rect),
+      right: call(rectValues[2], rect),
+      bottom: call(rectValues[3], rect),
+    };
+  };
+  const hover = () => {
+    if (!inspection || pending) return;
+    pending = true;
+    raf(() => {
+      pending = false;
+      if (!inspection) return;
+      const hit = target();
+      const rect = hit && { left: hit.left, top: hit.top, right: hit.right, bottom: hit.bottom };
+      const next = stringify(rect ?? null);
+      if (next !== lastHover) {
+        lastHover = next;
+        post({ type: "openclaw:widget-inspect-hover", inspection, rect });
+      }
+    });
+  };
+  const end = () => {
+    post({ type: "openclaw:widget-inspect-cancel", inspection });
+    inspection = 0;
+    pointer = undefined;
+  };
+  port.addEventListener("message", (event) => {
+    const data = call(dataOf, event);
+    if (data?.type === "openclaw:widget-prompt-host-ready") {
+      post({ type: "openclaw:widget-inspect-ready" });
+    } else if (
+      data?.type === "openclaw:widget-inspect-mode" &&
+      typeof data.inspection === "number"
+    ) {
+      inspection = data.inspection;
+      pointer = undefined;
+      lastHover = "";
+    }
+  });
+  listen(
+    "pointermove",
+    (event) => {
+      if (inspection && event.isTrusted) {
+        pointer = { x: event.clientX, y: event.clientY };
+        hover();
+      }
+    },
+    true,
+  );
+  listen(
+    "pointerout",
+    (event) => {
+      if (event.isTrusted && !event.relatedTarget) {
+        pointer = undefined;
+        hover();
+      }
+    },
+    true,
+  );
+  listen("scroll", hover, true);
+  listen("resize", hover);
+  const intercept = (event       ) => {
+    if (!inspection || !event.isTrusted) return;
+    call(prevent, event);
+    call(stop, event);
+  };
+  listen("pointerdown", intercept, true);
+  listen("pointerup", intercept, true);
+  listen("auxclick", intercept, true);
+  listen("contextmenu", intercept, true);
+  listen(
+    "click",
+    (event) => {
+      if (!inspection || !event.isTrusted) return;
+      intercept(event);
+      if (event.button !== 0 || event.detail === 0) return;
+      pointer = { x: event.clientX, y: event.clientY };
+      const hit = target();
+      if (!hit) return;
+      const { element, tag, ...rect } = hit;
+      const id = call(slice, call(attr, element, "id") ?? "", 0, 80);
+      const text = call(
+        slice,
+        call(attr, element, "aria-label") ||
+          call(attr, element, "alt") ||
+          call(attr, element, "title") ||
+          call(textOf, element) ||
+          "",
+        0,
+        240,
+      );
+      post({ type: "openclaw:widget-inspect-pick", inspection, rect, tag, id, text });
+      // Remain armed until the host retires this mode; a double-click must not activate the widget.
+    },
+    true,
+  );
+  listen(
+    "keydown",
+    (event) => {
+      if (!inspection || !event.isTrusted) return;
+      if (event.key === "Escape") {
+        intercept(event);
+        end();
+      } else if (event.key === "Enter" || event.key === " ") {
+        intercept(event);
+      }
+    },
+    true,
+  );
+})(c.port1);const b=new MessageChannel();const bridgePost=b.port1.postMessage.bind(b.port1);const promptWaiting=[];let inlinePromptReady=false;c.port1.addEventListener("message",event=>{if(apply(dataOf,event,[])?.type!=="openclaw:widget-prompt-host-ready"||inlinePromptReady)return;inlinePromptReady=true;while(promptWaiting.length){const entry=shift.call(promptWaiting);if(entry)entry.inline();}});c.port1.start();let act=null;try{const ua=navigator.userActivation;const d=ua&&Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ua),"isActive");if(d&&d.get)act=d.get.bind(ua);}catch{}post({type:"openclaw:widget-prompt-offer"},"*",[c.port2]);post({type:"openclaw:widget-bridge-port-offer"},"*",[b.port2]);let ticket=null;let controlUiBaseUrl=null;let sequence=0;let hostInitExpired=false;const pending=new Map();const waiting=[];const initTimer=later(()=>{hostInitExpired=true;while(waiting.length){const entry=shift.call(waiting);if(entry)entry.reject(new ErrorCtor("widget host capabilities unavailable"));}while(promptWaiting.length){const entry=shift.call(promptWaiting);if(entry)entry.reject(new ErrorCtor("widget prompt host unavailable"));}},5000);b.port1.addEventListener("message",event=>{const data=apply(dataOf,event,[]);if(data?.type==="openclaw:widget-host-init"&&typeof data.ticket==="string"){ticket=data.ticket;const base=data.controlUiBaseUrl;controlUiBaseUrl=typeof base==="string"&&/^https?:\/\//.test(base)?base:null;bridgePost({type:"openclaw:widget-host-init-ack",ticket});cancel(initTimer);while(waiting.length){const entry=shift.call(waiting);if(entry)entry.send();}while(promptWaiting.length){const entry=shift.call(promptWaiting);if(entry)entry.send();}return;}if(data?.type!=="openclaw:widget-bridge-response"||typeof data.id!=="string")return;const entry=pending.get(data.id);if(!entry)return;pending.delete(data.id);if(data.ok===true)entry.resolve(data.result);else entry.reject(new ErrorCtor(typeof data.error==="string"?data.error:"widget host request failed"));});b.port1.start();const request=(method,params)=>new P((resolve,reject)=>{const send=()=>{const id="widget-"+(++sequence);pending.set(id,{resolve,reject});try{bridgePost({type:"openclaw:widget-bridge-request",id,method,params,ticket});}catch(error){pending.delete(id);reject(error);}};if(ticket)send();else if(hostInitExpired)reject(new ErrorCtor("widget host capabilities unavailable"));else push.call(waiting,{send,reject});});const activate=event=>{if(event.isTrusted!==true||!ticket||event.defaultPrevented||event.shiftKey||event.altKey)return;const auxiliary=event.type==="auxclick"&&event.button===1;if(!auxiliary&&!(event.type==="click"&&event.button===0))return;for(let index=0,entries=path.call(event);index<entries.length;index++){const anchor=entries[index];if(anchor?.tagName!=="A")continue;const url=anchor.href;if(!url)continue;if(!auxiliary&&anchor.target!=="_blank")return;if(!test.call(/^https?:\/\//i,url))return;prevent.call(event);then.call(request("host.open",{url}),()=>{},()=>{});return;}};listen("click",activate);listen("auxclick",activate);const sendPrompt=text=>{if(!act||act()!==true)return P.resolve(false);const value=stringify(text);if(ticket)return request("prompt.send",{text:value});return new P((resolve,reject)=>{const send=()=>{const result=request("prompt.send",{text:value});then.call(result,resolve,reject);};const inline=()=>{promptPost({type:"openclaw:widget-prompt",prompt:value});resolve(true);};if(inlinePromptReady)inline();else if(hostInitExpired)reject(new ErrorCtor("widget prompt host unavailable"));else push.call(promptWaiting,{send,inline,reject});});};const host={};define(host,"controlUiBaseUrl",{enumerable:true,get:()=>controlUiBaseUrl});freeze(host);const api=freeze({host,prompt:freeze({send:sendPrompt}),state:freeze({emit:payload=>request("state.emit",{payload})}),data:freeze({read:(bindingId,params)=>request("data.read",{bindingId:stringify(bindingId),params}),query:queryName=>request("data.query",{queryName:stringify(queryName)})}),action:freeze({run:(action,params)=>request("action.run",{action:stringify(action),params:params===undefined?{}:params})}),cron:freeze({trigger:jobId=>request("cron.trigger",{jobId:stringify(jobId)})})});define(window,"openclaw",{value:api,writable:false,configurable:false});window.sendPrompt=text=>{void sendPrompt(text);};define(window,"sendPrompt",{value:window.sendPrompt,writable:false,configurable:false});post({type:"openclaw:widget-bridge-ready"},"*");})();</script><script>(()=>{if(!window.parent||window.parent===window)return;const post=window.parent.postMessage.bind(window.parent);const listen=window.addEventListener.bind(window);const stringify=String;const slice=Function.prototype.call.bind(String.prototype.slice);const charCodeAt=Function.prototype.call.bind(String.prototype.charCodeAt);const clip=(text,max)=>{const last=charCodeAt(text,max-1);const next=charCodeAt(text,max);return slice(text,0,last>=0xd800&&last<=0xdbff&&next>=0xdc00&&next<=0xdfff?max-1:max);};const replace=Function.prototype.call.bind(String.prototype.replace);const integer=Number.isInteger;const seen=new Set();const has=seen.has.bind(seen);const add=seen.add.bind(seen);let count=0;const report=(event,rejection)=>{try{if(count>=3)return;if(!rejection&&typeof event.message!=="string"&&!event.error)return;const reason=rejection?event.reason:undefined;const message=clip(stringify(rejection?(reason?.message??reason):(event.error?.message??event.message)),500);if(has(message))return;const data={type:"openclaw:widget-runtime-error",message};if(typeof event.filename==="string"){const source=clip(replace(replace(event.filename,/[?#].*$/,""),/^.*[\\/]/,""),200);if(source)data.source=source;}if(integer(event.lineno))data.line=event.lineno;if(integer(event.colno))data.column=event.colno;add(message);count++;post(data,"*");}catch{}};listen("error",event=>report(event,false),true);listen("unhandledrejection",event=>report(event,true),true);})();</script><script>(()=>{if(!window.parent||window.parent===window)return;const root=document.documentElement;const set=root.style.setProperty.bind(root.style);const rm=root.style.removeProperty.bind(root.style);const keys=["surface","card","elevated","text","text-strong","muted","border","border-strong","accent","accent-fill","accent-fg","ok","warn","danger","info","radius","radius-full","scrollbar-size","scrollbar-thumb-inset","scrollbar-thumb","scrollbar-thumb-hover","font-body","font-mono"];addEventListener("message",event=>{if(event.source!==window.parent)return;const data=event.data;if(!data||data.type!=="openclaw:widget-theme"||typeof data.tokens!=="object"||data.tokens===null)return;for(const key of keys){const raw=data.tokens[key];const value=typeof raw==="string"?raw.trim():"";if(value&&value.length<=256)set("--"+key,value);else rm("--"+key);}if(data.mode==="light"||data.mode==="dark")set("color-scheme",data.mode);});})();</script><script>(()=>{if(!window.parent||window.parent===window)return;addEventListener("message",event=>{if(event.source===window.parent&&event.data?.type==="openclaw:widget-chat-host")document.documentElement.classList.add("openclaw-chat-host");});})();</script><script>(()=>{if(!window.parent||window.parent===window)return;const parent=window.parent;const post=(message,origin)=>parent.postMessage(message,origin);const listen=window.addEventListener.bind(window);const clone=Node.prototype.cloneNode;const query=Element.prototype.querySelectorAll;const queryDocument=document.querySelectorAll.bind(document);const item=NodeList.prototype.item;const remove=Node.prototype.removeChild;const replace=Node.prototype.replaceChild;const getParent=Object.getOwnPropertyDescriptor(Node.prototype,"parentNode")?.get;const names=Element.prototype.getAttributeNames;const getAttr=Element.prototype.getAttribute;const setAttr=Element.prototype.setAttribute;const serializer=new XMLSerializer();const serialize=serializer.serializeToString.bind(serializer);const create=document.createElement.bind(document);const styles=getComputedStyle.bind(window);const getProperty=CSSStyleDeclaration.prototype.getPropertyValue;const getContext=HTMLCanvasElement.prototype.getContext;const toDataURL=HTMLCanvasElement.prototype.toDataURL;const setWidth=Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype,"width")?.set;const setHeight=Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype,"height")?.set;const setFill=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,"fillStyle")?.set;const fill=CanvasRenderingContext2D.prototype.fillRect;const draw=CanvasRenderingContext2D.prototype.drawImage;const add=EventTarget.prototype.addEventListener;const ImageCtor=Image;const setSrc=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")?.set;const encode=encodeURIComponent;const P=Promise;const ErrorCtor=Error;const stringify=String;const max=Math.max.bind(Math);const min=Math.min.bind(Math);const ceil=Math.ceil.bind(Math);listen("message",event=>{if(event.source!==parent)return;const data=event.data;if(!data||data.type!=="openclaw:widget-snapshot-request"||typeof data.id!=="string")return;void (async()=>{try{const body=document.body;const width=max(1,body.scrollWidth);const height=max(1,body.scrollHeight);const root=clone.call(document.documentElement,true);const scripts=query.call(root,"script");for(let index=scripts.length-1;index>=0;index--){const script=item.call(scripts,index);if(script&&getParent){const owner=getParent.call(script);if(owner)remove.call(owner,script);}}const liveCanvases=queryDocument("canvas");const clonedCanvases=query.call(root,"canvas");for(let index=0;index<liveCanvases.length;index++){const live=item.call(liveCanvases,index);const cloned=item.call(clonedCanvases,index);if(!live||!cloned||!getParent||!setSrc)continue;const image=create("img");for(const name of names.call(cloned)){const value=getAttr.call(cloned,name);if(value!==null)setAttr.call(image,name,value);}setSrc.call(image,toDataURL.call(live,"image/png"));const owner=getParent.call(cloned);if(owner)replace.call(owner,image,cloned);}const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><foreignObject width="100%" height="100%">'+serialize(root)+"</foreignObject></svg>";const url="data:image/svg+xml;charset=utf-8,"+encode(svg);const image=new ImageCtor();await new P((resolve,reject)=>{add.call(image,"load",resolve,{once:true});add.call(image,"error",()=>reject(new ErrorCtor("widget snapshot image failed to load")),{once:true});if(!setSrc)throw new ErrorCtor("widget snapshot image source unavailable");setSrc.call(image,url);});const canvas=create("canvas");const scale=min(window.devicePixelRatio||1,2);if(!setWidth||!setHeight)throw new ErrorCtor("widget snapshot canvas dimensions unavailable");const canvasWidth=ceil(width*scale);const canvasHeight=ceil(height*scale);if(canvasWidth>16384||canvasHeight>16384||canvasWidth*canvasHeight>16777216)throw new ErrorCtor("widget snapshot dimensions exceed limit");setWidth.call(canvas,canvasWidth);setHeight.call(canvas,canvasHeight);const context=getContext.call(canvas,"2d");if(!context||!setFill)throw new ErrorCtor("widget snapshot canvas unavailable");setFill.call(context,getProperty.call(styles(document.documentElement),"--surface"));fill.call(context,0,0,canvasWidth,canvasHeight);draw.call(context,image,0,0,canvasWidth,canvasHeight);post({type:"openclaw:widget-snapshot",id:data.id,dataUrl:toDataURL.call(canvas,"image/png"),width,height},"*");}catch(error){post({type:"openclaw:widget-snapshot",id:data.id,error:stringify(error)},"*");}})();});})();</script><script>(()=>{if(!window.parent||window.parent===window)return;const parent=window.parent;const post=parent.postMessage.bind(parent);const listen=window.addEventListener.bind(window);let last=0;const report=()=>{const b=document.body;if(!b)return;const h=window.innerWidth>0&&Math.ceil(Math.max(b.scrollHeight,b.offsetHeight,b.getBoundingClientRect().height));if(h&&h!==last){last=h;post({type:"openclaw:widget-size",height:h},"*");}};listen('load',report);new ResizeObserver(report).observe(document.body);setTimeout(report,50);setTimeout(report,500);})();</script><style>
+#dcd{font-family:var(--font-body);color:var(--text);font-size:14px;display:flex;flex-direction:column;gap:12px;height:100vh;min-height:520px;position:relative;padding:4px;box-sizing:border-box}
+#dcd *{box-sizing:border-box}
+#dcd button,#dcd select{font:inherit;color:inherit;cursor:pointer}
+#dcd .btn{border:1px solid var(--border);background:var(--card);border-radius:8px;padding:6px 12px}
+#dcd .btn:hover{border-color:var(--border-strong)}
+#dcd .btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600;padding:7px 18px}
+#dcd .lnk{border:0;background:none;padding:0;color:var(--muted)}
+#dcd .lnk:hover{color:var(--text-strong);text-decoration:underline}
+#dcd .muted{color:var(--muted)}
+#dcd .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex:none}
+#dcd .tabs{display:flex;gap:18px;align-items:center}
+#dcd .tabs button{border:0;background:none;padding:4px 0;font-size:15px;color:var(--muted);border-bottom:2px solid transparent}
+#dcd .tabs button.on{color:var(--text-strong);font-weight:600;border-bottom-color:var(--accent)}
+#dcd .tabs .n{font-weight:500;color:var(--muted);margin-left:4px}
+#dcd .tabs select{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:5px 8px;margin-left:6px}
+#dcd .right{display:flex;gap:8px;align-items:center;position:relative}
+#dcd .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+#dcd .seg button{border:0;background:none;padding:5px 12px;font-size:13px;color:var(--muted)}
+#dcd .seg button.on{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-strong)}
+#dcd .pop{position:absolute;right:0;top:38px;z-index:30;background:var(--elevated,var(--card));border:1px solid var(--border);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:2px;min-width:290px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+#dcd .pop[hidden]{display:none}
+#dcd .pop button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px}
+#dcd .pop button:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+#dcd .pop .note{font-size:11.5px;color:var(--muted);padding:6px 10px 2px}
+#dcd .frame{border:1px solid var(--border);border-radius:var(--radius,12px);background:var(--card);overflow:hidden}
+#dcd .frame[hidden]{display:none}
+#dcd #dcd-main{flex:1;min-height:0}
+#dcd #dcd-logw{flex:none}
+#dcd .ibx{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);height:100%;position:relative}
+#dcd .ibx.wconv{grid-template-columns:minmax(240px,300px) minmax(440px,640px) minmax(340px,1fr)}
+#dcd .list{border-right:1px solid var(--border);overflow:auto;height:100%;min-height:0}
+#dcd .detcol{overflow:auto;height:100%;min-height:0}
+#dcd .sec{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:16px 18px 6px}
+#dcd .row{padding:11px 18px;cursor:pointer;border-left:2px solid transparent}
+#dcd .row:hover{background:color-mix(in srgb,var(--text) 4%,transparent)}
+#dcd .row.sel{background:color-mix(in srgb,var(--accent) 10%,transparent);border-left-color:var(--accent)}
+#dcd .row .q{font-weight:500;color:var(--text-strong);line-height:1.35}
+#dcd .row.done .q{color:var(--muted);font-weight:400}
+#dcd .row .s{font-size:12.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dcd .row .s.ans{color:var(--text)}
+#dcd .det{padding:28px 32px 40px;max-width:720px}
+#dcd .dh{display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+#dcd .src{font-size:12.5px;color:var(--muted)}
+#dcd .ctog{font-size:12.5px}
+#dcd .ctog.on{color:var(--accent)}
+#dcd h2{font-size:21px;line-height:1.3;margin:8px 0 10px;color:var(--text-strong);font-weight:600}
+#dcd .ctx{margin:0;line-height:1.6}
+#dcd .conv{border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;min-height:0;background:color-mix(in srgb,var(--text) 2.5%,var(--card))}
+#dcd .conv .ch{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex:none}
+#dcd .conv .ch .tt{flex:1;min-width:0}
+#dcd .conv .ch .tt b{display:block;font-size:13px;color:var(--text-strong)}
+#dcd .conv .ch .tt span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dcd .conv .ch .x{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;padding:2px 6px;border-radius:6px}
+#dcd .conv .ch .x:hover{background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text-strong)}
+#dcd .conv .cb{flex:1;min-height:0;overflow:auto;padding:20px 24px;position:relative}
+#dcd .conv .cbi{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:14px;font-size:13.5px;line-height:1.55}
+#dcd .conv .cf{padding:10px 20px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex:none}
+#dcd .cm.user{align-self:flex-end;max-width:80%;background:color-mix(in srgb,var(--accent) 13%,transparent);padding:8px 12px;border-radius:12px}
+#dcd .cm.agent{align-self:flex-start;max-width:92%}
+#dcd .cm.tool{font-family:var(--font-mono);font-size:11.5px;color:var(--muted)}
+#dcd .cm.dlv{align-self:center;text-align:center;color:var(--muted);font-size:12.5px;max-width:92%}
+#dcd .cm.dlv .h{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
+#dcd .cm.dq{align-self:stretch;border-left:2px solid var(--border-strong);padding:6px 12px;cursor:pointer;border-radius:0 8px 8px 0}
+#dcd .cm.dq:hover{background:color-mix(in srgb,var(--text) 4%,transparent)}
+#dcd .cm.dq.me{border-left-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent);cursor:default}
+#dcd .cm.dq .w{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+#dcd .cm.dq .a{font-size:12.5px;color:var(--muted)}
+#dcd .cm.working{color:var(--muted);font-style:italic}
+#dcd .cm.src .w{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+#dcd .opts{margin-top:22px;display:flex;flex-direction:column;gap:8px}
+#dcd .opt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--border);border-radius:10px;cursor:pointer}
+#dcd .opt:hover{border-color:var(--border-strong)}
+#dcd .opt.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent)}
+#dcd .radio{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--border-strong);flex:none;margin-top:2px}
+#dcd .opt.on .radio{border:5px solid var(--accent)}
+#dcd .ob{flex:1;min-width:0}
+#dcd .ol{font-weight:500;color:var(--text-strong);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+#dcd .rec{font-size:12px;font-weight:500;color:var(--accent)}
+#dcd .od{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.45}
+#dcd .od .warn{color:var(--danger)}
+#dcd .od .hist{display:block;margin-top:3px;font-style:italic}
+#dcd .k{font-family:var(--font-mono);font-size:11px;color:var(--muted);opacity:.7;margin-top:2px}
+#dcd textarea{width:100%;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 10px;resize:vertical;min-height:70px;margin-top:8px}
+#dcd textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:0}
+#dcd .mic{border:0;background:none;color:var(--muted);font-size:12.5px;padding:4px 0}
+#dcd .foot{display:flex;align-items:center;gap:14px;margin-top:20px;flex-wrap:wrap}
+#dcd .sp{flex:1}
+#dcd .closebox{margin-top:14px;padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--text) 4%,transparent)}
+#dcd .closebox .acts{display:flex;gap:8px;margin-top:8px}
+#dcd .ans{margin-top:18px;padding:16px 18px;border-radius:10px;background:color-mix(in srgb,var(--text) 4%,transparent);display:flex;flex-direction:column;gap:5px}
+#dcd .ans .lbl{font-size:12px;color:var(--muted)}
+#dcd .ans .av{font-size:16px;font-weight:500;color:var(--text-strong)}
+#dcd .ans .m2{font-size:13px;color:var(--muted)}
+#dcd .banner{margin-top:18px;padding:11px 14px;border-radius:10px;font-size:13.5px;line-height:1.5;border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
+#dcd .empty{padding:80px 20px;text-align:center;color:var(--muted)}
+#dcd .empty b{display:block;color:var(--text-strong);font-size:16px;margin-bottom:4px}
+#dcd .keys{position:absolute;right:16px;bottom:16px;background:var(--elevated,var(--card));border:1px solid var(--border);border-radius:10px;padding:12px 16px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:25}
+#dcd .keys[hidden]{display:none}
+#dcd .keys div{display:flex;justify-content:space-between;gap:24px;padding:2px 0}
+#dcd kbd{font-family:var(--font-mono);font-size:11px;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px}
+#dcd .listfoot{padding:14px 18px;font-size:12px;color:var(--muted)}
+#dcd .pv{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%}
+#dcd .native{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:40px;color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 10px,color-mix(in srgb,var(--text) 3%,transparent) 10px 20px)}
+#dcd .native b{color:var(--text);font-weight:500}
+#dcd .side{border-left:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:16px;overflow:auto;height:100%;min-height:0}
+#dcd .side .hd{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#dcd .qc{display:flex;flex-direction:column;gap:6px}
+#dcd .qc .qq{font-weight:500;color:var(--text-strong);line-height:1.35;cursor:pointer}
+#dcd .qc .qq:hover{text-decoration:underline}
+#dcd .qc .qb{display:flex;flex-direction:column;gap:4px;margin-top:2px}
+#dcd .qc .qb button{text-align:left;border:1px solid var(--border);background:none;border-radius:8px;padding:6px 10px;font-size:13px}
+#dcd .qc .qb button:hover{border-color:var(--border-strong)}
+#dcd .qc .qb button.r{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+#dcd .qc .wait{font-size:12px;color:var(--danger)}
+#dcd details.dd summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
+#dcd details.dd .di{margin-top:10px;font-size:13px;cursor:pointer}
+#dcd details.dd .di .a{color:var(--muted);font-size:12.5px}
+#dcd .log{font-family:var(--font-mono);font-size:11.5px;color:var(--muted);margin:0;padding:12px 16px 12px 34px;max-height:160px;overflow:auto}
+#dcd .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;background:var(--text-strong);color:var(--surface);padding:9px 14px;border-radius:10px;font-size:13.5px;box-shadow:0 8px 28px rgba(0,0,0,.3);z-index:40}
+#dcd .toast[hidden]{display:none}
+#dcd .toast button{border:0;background:none;color:inherit;font-weight:600;text-decoration:underline;padding:0}
+@media (max-width:1180px){
+  #dcd .ibx.wconv{grid-template-columns:minmax(240px,300px) minmax(0,1fr)}
+  #dcd .ibx.wconv .conv{position:absolute;top:0;right:0;bottom:0;width:min(440px,92%);z-index:15;border-left:1px solid var(--border-strong);box-shadow:-16px 0 36px rgba(0,0,0,.28);background:var(--card)}
+}
+@media (max-width:760px){
+  #dcd{height:auto}
+  #dcd .ibx,#dcd .ibx.wconv,#dcd .pv{grid-template-columns:1fr;height:auto}
+  #dcd .list{height:auto;max-height:280px;border-right:0;border-bottom:1px solid var(--border)}
+  #dcd .detcol,#dcd .side{height:auto}
+  #dcd .det{padding:20px}
+  #dcd .native{min-height:120px}
+}
+</style>
+<div id="dcd" aria-label="Decide mockup">
+  <div class="bar">
+    <div class="tabs" id="dcd-tabs"></div>
+    <div class="right">
+      <div class="seg"><button data-act="view" data-v="inbox">Decide page</button><button data-act="view" data-v="panel">Session panel</button></div>
+      <button class="btn" data-act="demo" aria-label="Demo controls">Demo ▾</button>
+      <div class="pop" id="dcd-pop" hidden>
+        <button data-act="sim" data-s="burst">Agent adds 4 decisions in one turn</button>
+        <button data-act="sim" data-s="scan">Knowledge scan finds a decision</button>
+        <button data-act="sim" data-s="reply">You send a message in the selected decision's session</button>
+        <button data-act="sim" data-s="log">Show or hide the wire log</button>
+        <button data-act="sim" data-s="reset">Reset the mockup</button>
+        <div class="note">Mock data. Nothing leaves this widget.</div>
+      </div>
+    </div>
+  </div>
+  <div class="frame" id="dcd-main"><div class="empty">Loading…</div></div>
+  <div class="frame" id="dcd-logw" hidden><ol class="log" id="dcd-log"></ol></div>
+  <div class="keys" id="dcd-keys" hidden>
+    <div><span>Next / previous</span><span><kbd>j</kbd> <kbd>k</kbd></span></div>
+    <div><span>Choose an option</span><span><kbd>1</kbd>–<kbd>9</kbd></span></div>
+    <div><span>Answer in your own words</span><span><kbd>r</kbd></span></div>
+    <div><span>Send</span><span><kbd>⏎</kbd></span></div>
+    <div><span>Show or hide the conversation</span><span><kbd>c</kbd></span></div>
+    <div><span>Close without answering</span><span><kbd>x</kbd></span></div>
+    <div><span>Undo</span><span><kbd>u</kbd></span></div>
+  </div>
+  <div class="toast" id="dcd-toast" hidden></div>
+</div>
+<script>
+(() => {
+const root = document.getElementById('dcd');
+const main = document.getElementById('dcd-main');
+const tabsEl = document.getElementById('dcd-tabs');
+const logEl = document.getElementById('dcd-log');
+const toastEl = document.getElementById('dcd-toast');
+const MIN = 60000;
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const O = (id, label, detail, extra) => Object.assign({id, label, detail}, extra || {});
+let S, timers = [], lastScroll = '', lastDetSel = null;
+const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+
+function seed(){
+  const now = Date.now(), ago = m => now - m * MIN;
+  const sessions = {
+    's-a': {key:'s-a', title:'208525 · ocid inbox notifications', status:'idle', outbox:[], msgs:[
+      {r:'user', t:'Wire OCID owner inbox rows into channel notifications.'},
+      {r:'agent', t:'Looking at the branch first. It\'s 40 commits behind main with two conflicts, both in the notifier config loader.'},
+      {r:'dec', id:'D-10'},
+      {r:'user', t:'ok continue'},
+      {r:'dlv', h:'Sent with your message', lines:['You decided D-10 → Rebase with expected-head lease']},
+      {r:'agent', t:'Rebased and force-pushed. Rows now flow through the notifier: sign-in requests, join requests, recovery-kit uses and key alerts each produce one notification.'},
+      {r:'agent', t:'The remaining question is where they go by default. Right now every configured channel would get them, including group chats, which seems loud. One call before I write the config schema:'},
+      {r:'dec', id:'D-12'}]},
+    's-b': {key:'s-b', title:'knowledge · claim consolidation', status:'running', outbox:[], msgs:[
+      {r:'user', t:'Consolidate the vault: duplicates, orphans, stale claims.'},
+      {r:'agent', t:'Scanned 657 records. 11 pages are safe exact-duplicate merges; I\'ll do those now.'},
+      {r:'agent', t:'Three things need your judgment. None of them block me.'},
+      {r:'dec', id:'D-14'},{r:'dec', id:'D-15'},{r:'dec', id:'D-16'}]},
+    's-c': {key:'s-c', title:'crabbox · flaky e2e triage', status:'idle', outbox:[], msgs:[
+      {r:'user', t:'Triage the crabbox flakes from last night.'},
+      {r:'dec', id:'D-11'},
+      {r:'user', t:'Crabbox, always. Never on the Studio host. That answers D-11.'},
+      {r:'tool', t:'decision_resolve(D-11, via: conversation)'},
+      {r:'agent', t:'Got it. Leasing now.'},
+      {r:'agent', t:'Found it: gateway-restart.e2e times out on port reuse in 3 of 20 runs on main. The old gateway holds the port for up to 4s after SIGTERM, and the test only waits 2s.'},
+      {r:'agent', t:'Four open PRs are red on this test alone.'},
+      {r:'dec', id:'D-17'}]}
+  };
+  const decisions = [
+    {id:'D-12', sess:'s-a', blocking:true, urgency:3, at:ago(18),
+     title:'Which channels get OpenClaw ID inbox notifications by default?',
+     context:'Owner inbox rows (sign-in requests, join requests, key alerts) now go out as notifications. I need a default before I write the config schema. Changing it later means a config migration.',
+     options:[O('a',"Owner's primary channel only",'One ping where you already talk to me. Other channels opt in.',{rec:true, effect:'Wrote the config schema with owner-primary as the default'}),
+              O('b','All configured channels','Maximum reach. Noisy in group-heavy setups.',{hist:'Closest to what you asked for on Nov 29: every OCID inbox item as a notification.', effect:'Wrote the config schema with all channels as the default'}),
+              O('c','Control UI only','Same as today.')],
+     voice:'All configured channels, but let me mute group channels one by one.'},
+    {id:'D-14', sess:'s-b', blocking:false, urgency:2, at:ago(42),
+     title:'Merge the two "Josh Lehman" person pages?',
+     context:'One page has 31 claims, the other 4. Their aliases overlap ("Josh", "jlehman"). Merging keeps the older page and redirects the newer one to it.',
+     options:[O('a','Merge into the older page','',{rec:true, effect:'Merged the pages; the newer ID redirects'}),O('b','Keep them separate','I\'ll stop flagging this pair.'),O('c','Show me both first','I\'ll post them side by side in the session.')]},
+    {id:'D-15', sess:'s-b', blocking:false, urgency:3, at:ago(42),
+     title:'Withdraw 42 orphaned claims from the September Granola import?',
+     context:'They have no subject link, and their source transcripts were deleted.',
+     options:[O('a','Withdraw all 42','',{irrev:true, effect:'Withdrew 42 claims'}),O('b','Withdraw the 37 older than 60 days','The 5 recent ones might still get linked.',{rec:true, irrev:true, effect:'Withdrew 37 claims'}),O('c','Keep them','They stay searchable but unlinked.')]},
+    {id:'D-16', sess:'s-b', blocking:false, urgency:1, at:ago(42),
+     title:'Show superseded claims in recall by default?',
+     context:'They\'re hidden today. Showing them dimmed explains why something changed, but adds noise.',
+     options:[O('a','Keep them hidden','',{rec:true}),O('b','Show them, dimmed','',{effect:'Turned on dimmed superseded claims in recall'})]},
+    {id:'D-17', sess:'s-c', blocking:true, urgency:2, at:ago(9),
+     title:'Quarantine the flaky gateway-restart.e2e test?',
+     context:'It failed 3 of 20 runs on main in 48 hours, always the same port-reuse timeout. Quarantining unblocks 4 PRs. The real fix is about a day of work.',
+     options:[O('a','Quarantine it and file an issue','Unblocks the 4 PRs now.',{rec:true, effect:'Quarantined the test and filed issue #209877'}),O('b','Keep it, add one retry','Hides the flake, keeps coverage.',{effect:'Added one retry to gateway-restart.e2e'}),O('c','Fix it now','I\'ll start on the port-reuse fix.',{effect:'Started on the port-reuse fix'})],
+     voice:'Quarantine it, file the issue, and assign it to me.'},
+    {id:'D-18', sess:null, origin:'Knowledge scan', blocking:false, urgency:2, at:ago(95), spawnTitle:'209100 · workboard review',
+     title:'Review PR #209100? It has waited on you for 6 days.',
+     context:'On Dec 11 you said you\'d review Vincent\'s Workboard PR. There has been no review activity since.',
+     sources:[{k:'Your commitment · Dec 11', t:'“I\'ll review Vincent\'s Workboard PR this week.”'},{k:'GitHub · #209100', t:'Review requested from you 6 days ago. No activity since.'},{k:'Knowledge scan · today', t:'Flagged because the commitment is past its implied date and nothing references it since.'}],
+     options:[O('a','Start a review session now','',{rec:true, spawn:true}),O('b','Hand it to autoreview','You\'ll only see the findings.',{spawn:true}),O('c','Remind me Monday','')]},
+    {id:'D-10', sess:'s-a', blocking:true, urgency:2, at:ago(190), status:'resolved',
+     title:'Rebase this PR onto main, or merge main in?', context:'The branch is 40 commits behind main with two conflicts.',
+     options:[O('a','Rebase with expected-head lease','',{rec:true, effect:'Rebased onto main and force-pushed with lease'}),O('b','Merge main in','')],
+     res:{mode:'option', optionId:'a', by:'you', at:ago(170)}, delivery:{state:'delivered', how:'with your message', at:ago(170)}, effect:'Rebased onto main and force-pushed with lease'},
+    {id:'D-11', sess:'s-c', blocking:true, urgency:2, at:ago(70), status:'resolved',
+     title:'Run the suite on the Studio host or a Crabbox lease?', context:'The Studio is idle; a lease takes about 2 minutes to start.',
+     options:[O('a','Crabbox lease','',{rec:true}),O('b','Studio host directly','')],
+     res:{mode:'answer', text:'Crabbox, always. Never on the Studio host.', by:'agent', at:ago(60)}, delivery:{state:'chat'}, effect:'Ran the suite on a Crabbox lease'}
+  ];
+  decisions.forEach(d => { d.status = d.status || 'open'; });
+  return {view:'inbox', tab:'open', sel:'D-12', active:'s-a', seq:19, pending:null, choice:{}, drafts:{}, closing:null, revising:null, demo:false, showLog:false, showKeys:false, conv:window.innerWidth >= 1180,
+    sessions, order:['s-a','s-b','s-c'], decisions,
+    log:[['-95m','knowledge-scan → decision_add(D-18, no session)'],['-42m','s-b → decision_add ×3 (D-14, D-15, D-16), same turn'],['-18m','s-a → decision_add(D-12, blocking)'],['-9m','s-c → decision_add(D-17, blocking)']]};
+}
+
+const D = id => S.decisions.find(d => d.id === id);
+const sess = k => k ? S.sessions[k] : null;
+const isOpen = d => d.status === 'open' || (d.status === 'sending' && !(S.pending && S.pending.revise && S.pending.id === d.id));
+function age(ts){ const m = Math.max(0, Math.round((Date.now()-ts)/MIN)); return m < 1 ? 'just now' : m < 60 ? m+'m ago' : Math.round(m/60)+'h ago'; }
+function log(t){ S.log.push([new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}), t]); }
+function src(d){ return d.sess ? sess(d.sess).title : d.origin; }
+function score(d){ return (d.urgency || 0) * 15 + Math.min(20, (Date.now()-d.at)/MIN/6); }
+function openSorted(){ return S.decisions.filter(isOpen).sort((a,b) => (b.blocking - a.blocking) || (score(b) - score(a))); }
+function doneSorted(){ return S.decisions.filter(d => !isOpen(d)).sort((a,b) => ((b.res && b.res.at) || 0) - ((a.res && a.res.at) || 0)); }
+function opt(d, id){ return d.options.find(o => o.id === id); }
+function hasConv(d){ return !!(d && (d.sess || d.sources)); }
+function shortRes(d, r){
+  r = r || d.res; if (!r) return '';
+  if (r.mode === 'option') return opt(d, r.optionId).label;
+  if (r.mode === 'answer') return '“' + (r.text.length > 70 ? r.text.slice(0, 68) + '…' : r.text) + '”';
+  return 'Closed without an answer';
+}
+function defaultChoice(d){ if (S.choice[d.id] != null) return S.choice[d.id]; if (S.revising === d.id) return null; const r = d.options.find(o => o.rec); return r ? r.id : d.options[0].id; }
+function deliveryLine(d){
+  const v = d.delivery; if (!v) return '';
+  if (v.state === 'queued') return 'Not sent yet. Goes with your next message in the session.';
+  if (v.state === 'waiting') return 'Not sent yet. Waiting for the agent to finish its current step.';
+  if (v.state === 'chat') return 'Settled in the conversation.';
+  if (v.state === 'none') return 'Recorded. Nothing was sent.';
+  return ({'woke':'Sent ','with your message':'Sent with your message ','started':'Started a new session '}[v.how] || 'Sent ') + age(v.at) + '.';
+}
+
+function resolve(d, res, revise){
+  if (S.pending) commit();
+  const prev = {status:d.status, res:d.res, delivery:d.delivery, effect:d.effect};
+  d.status = 'sending';
+  S.pending = {id:d.id, res, revise:!!revise, prev, timer:setTimeout(commit, 4000)};
+  S.revising = null; S.closing = null; delete S.choice[d.id];
+  if (!revise && S.view === 'inbox' && S.tab === 'open'){ const L = openSorted().filter(x => x.id !== d.id); S.sel = L.length ? L[0].id : null; }
+  const where = d.sess ? sess(d.sess).title : ((res.mode === 'answer' || (res.mode === 'option' && opt(d, res.optionId).spawn)) ? 'a new session' : null);
+  toast(where ? 'Sending to ' + where : 'Recorded', true);
+  render();
+}
+function commit(){
+  const p = S.pending; if (!p) return;
+  clearTimeout(p.timer); S.pending = null;
+  const d = D(p.id);
+  d.status = 'resolved';
+  d.res = Object.assign({by:'you', at:Date.now()}, p.res);
+  hideToast();
+  const unsent = p.revise && p.prev.delivery && (p.prev.delivery.state === 'queued' || p.prev.delivery.state === 'waiting');
+  if (p.revise && !unsent){ d.res.revisedFrom = shortRes(d, p.prev.res); d.prevEffect = p.prev.effect; d.effect = null; }
+  log((p.revise ? 'inbox → decision_revise(' : 'inbox → decision_resolve(') + d.id + ', ' + (p.res.mode === 'option' ? 'option ' + p.res.optionId : p.res.mode) + ')');
+  if (d.sess){
+    const s = sess(d.sess);
+    if (unsent){ d.delivery = p.prev.delivery; log(d.id + ' edited before delivery; nothing extra sent'); pump(s); }
+    else enqueue(s, d, p.revise ? 'revise' : (p.res.mode === 'close' ? 'close' : 'answer'));
+  } else {
+    const o = p.res.mode === 'option' && opt(d, p.res.optionId);
+    if ((o && o.spawn) || p.res.mode === 'answer') spawn(d);
+    else { d.delivery = {state:'none'}; log(d.id + ' recorded; no session started'); }
+  }
+  render();
+}
+function undo(){
+  const p = S.pending; if (!p) return;
+  clearTimeout(p.timer); S.pending = null;
+  const d = D(p.id); Object.assign(d, p.prev); S.sel = d.id;
+  if (p.prev.status !== 'open') S.tab = 'done';
+  toast('Undone', false); later(hideToast, 1500);
+  render();
+}
+function enqueue(s, d, kind){ d.kind = kind; if (!s.outbox.includes(d.id)) s.outbox.push(d.id); d.delivery = {state:'queued'}; log('outbox ' + s.key + ' += ' + d.id + ' (' + kind + (d.blocking ? ', blocking' : '') + ')'); pump(s); }
+function pump(s){
+  if (!s.outbox.length) return;
+  if (s.status === 'running'){ s.outbox.forEach(id => { D(id).delivery = {state:'waiting'}; }); return; }
+  if (s.outbox.some(id => D(id).blocking || D(id).kind === 'revise')) runTurn(s, null);
+  else s.outbox.forEach(id => { D(id).delivery = {state:'queued'}; });
+}
+function lineFor(d){
+  if (d.kind === 'revise') return 'You changed ' + d.id + ': ' + d.res.revisedFrom + ' → ' + shortRes(d);
+  if (d.kind === 'close') return 'You closed ' + d.id + ' without answering' + (d.res.note ? ': “' + d.res.note + '”' : '');
+  return 'You decided ' + d.id + ' → ' + shortRes(d);
+}
+function runTurn(s, userText){
+  const batch = s.outbox.splice(0);
+  s.status = 'running';
+  if (userText) s.msgs.push({r:'user', t:userText});
+  if (batch.length){
+    s.msgs.push({r:'dlv', h:userText ? 'Sent with your message' : 'Woke the agent', lines:batch.map(id => lineFor(D(id)))});
+    batch.forEach(id => { D(id).delivery = {state:'delivered', how:userText ? 'with your message' : 'woke', at:Date.now()}; });
+    log((userText ? 'turn ' : 'wake ') + s.key + ' with ' + batch.length + ' resolution' + (batch.length > 1 ? 's' : '') + ' [' + batch.join(', ') + ']');
+  } else if (userText) log('turn ' + s.key + ' (your message, nothing queued)');
+  render();
+  later(() => {
+    const parts = [];
+    batch.forEach(id => {
+      const d = D(id), o = d.res.mode === 'option' ? opt(d, d.res.optionId) : null;
+      if (d.kind === 'revise') parts.push(d.prevEffect ? 'Undoing “' + d.prevEffect + '”, then going with ' + shortRes(d) + '.' : 'Switching to ' + shortRes(d) + '.');
+      else if (d.kind === 'close') parts.push('Dropping ' + d.id + '.');
+      else parts.push(d.id + ': going with ' + shortRes(d) + '.');
+      d.effect = o && o.effect ? o.effect : (d.res.mode === 'answer' ? 'Applied your answer' : null);
+      d.kind = null; d.prevEffect = null;
+    });
+    if (!parts.length) parts.push('On it.');
+    s.msgs.push({r:'agent', t:parts.join(' ')});
+    s.status = 'idle'; render(); pump(s);
+  }, 2200);
+}
+function spawn(d){
+  const key = 's-n' + (++S.seq);
+  const s = {key, title:d.spawnTitle || d.title, status:'running', outbox:[], msgs:[{r:'dlv', h:'Started from a decision', lines:[d.origin + ': ' + d.title, 'You chose → ' + shortRes(d)]}]};
+  S.sessions[key] = s; S.order.push(key);
+  d.sess = key; d.delivery = {state:'delivered', how:'started', at:Date.now()}; d.effect = 'Started the “' + s.title + '” session';
+  log('session_create("' + s.title + '") seeded with ' + d.id);
+  later(() => { s.msgs.push({r:'agent', t:'Picking this up: ' + shortRes(d) + '.'}); s.status = 'idle'; render(); }, 2200);
+}
+
+function newDec(o){ const d = Object.assign({id:'D-' + (S.seq++), status:'open', at:Date.now(), urgency:2, blocking:false}, o); S.decisions.push(d); return d; }
+function simBurst(){
+  const key = 's-r' + S.seq;
+  const ds = [
+    newDec({sess:key, blocking:true, urgency:3, title:'Tag 2026.12.4 tonight, or hold for #208525?', context:'CI is green. #208525 is one approval away. Holding slips the release about 12 hours.', options:[O('a','Tag tonight without it','',{rec:true, irrev:true, effect:'Tagged v2026.12.4 and published the release notes'}),O('b','Hold until #208525 lands','',{effect:'Holding the tag; watching #208525'})]}),
+    newDec({sess:key, title:'Ship the Decide prototype behind the Labs flag?', context:'It would be off by default.', options:[O('a','Not yet; keep it local','',{rec:true}),O('b','Ship it behind Labs','',{effect:'Added Decide to the release behind Labs'})]}),
+    newDec({sess:key, urgency:1, title:'Credit external contributors by GitHub handle in the changelog?', context:'Seven external PRs landed this cycle.', options:[O('a','Yes, by handle','',{rec:true, effect:'Added contributor handles to the changelog'}),O('b','Names only','')]}),
+    newDec({sess:key, title:'Bump Node to 26.13 in the release image?', context:'It fixes a TLS memory leak, but hasn\'t been tested on the Mac node build.', options:[O('a','Bump it now','',{effect:'Bumped Node to 26.13'}),O('b','Wait for the next release','',{rec:true})]})
+  ];
+  S.sessions[key] = {key, title:'release · 2026.12.4 cut', status:'idle', outbox:[], msgs:[{r:'user', t:'Prep the 2026.12.4 release cut.'},{r:'agent', t:'Notes are drafted and CI is green across all three platforms.'},{r:'agent', t:'Four calls need you before I tag. Only the first one blocks me.'}].concat(ds.map(d => ({r:'dec', id:d.id})))};
+  S.order.push(key);
+  log(key + ' → decision_add ×4 (' + ds.map(d => d.id).join(', ') + '), same turn');
+  S.view = 'inbox'; S.tab = 'open'; S.sel = ds[0].id;
+  toast('4 new decisions from “release · 2026.12.4 cut”', false); later(hideToast, 3000);
+  render();
+}
+function simScan(){
+  const d = newDec({sess:null, origin:'Knowledge scan', urgency:1, spawnTitle:'2027 roadmap post · draft',
+    title:'Draft the 2027 roadmap post? You said you\'d publish it before Jan 5.',
+    context:'You committed to it at the Dec 2 all-hands. I can\'t find a draft yet.',
+    sources:[{k:'Your commitment · Dec 2 all-hands', t:'Publish the 2027 roadmap post before Jan 5.'},{k:'Search', t:'No draft in Notion or the workspace.'}],
+    options:[O('a','Start a drafting session','Seeded from Knowledge.',{rec:true, spawn:true}),O('b','Push it to mid-January',''),O('c','Drop it','')],
+    voice:'Start a draft, and lead with the decision inbox as the headline.'});
+  log('knowledge-scan → decision_add(' + d.id + ', no session)');
+  S.tab = 'open'; S.view = 'inbox'; S.sel = d.id;
+  render();
+}
+function simReply(){
+  const d = D(S.sel), s = d && sess(d.sess);
+  if (!s){ toast('Select a decision that belongs to a session first', false); later(hideToast, 2200); return; }
+  if (s.status === 'running'){ toast('That agent is mid-step; try again in a moment', false); later(hideToast, 2200); return; }
+  S.conv = true; runTurn(s, 'Keep going.');
+}
+
+function optionsHtml(d){
+  const c = defaultChoice(d);
+  const rows = d.options.map((o, i) => {
+    const sub = [o.detail ? esc(o.detail) : '', o.irrev ? '<span class="warn">Can\'t be undone.</span>' : '', o.spawn ? 'Starts a session.' : ''].filter(Boolean).join(' ');
+    const cur = S.revising === d.id && d.res && d.res.mode === 'option' && d.res.optionId === o.id;
+    return '<div class="opt' + (c === o.id ? ' on' : '') + '" role="radio" aria-checked="' + (c === o.id) + '" data-act="choose" data-id="' + d.id + '" data-o="' + o.id + '"><span class="radio"></span><div class="ob"><div class="ol">' + esc(o.label) + (o.rec ? '<span class="rec">Recommended</span>' : '') + (cur ? '<span class="rec" style="color:var(--muted)">Current answer</span>' : '') + '</div>' +
+      (sub || o.hist ? '<div class="od">' + sub + (o.hist ? '<span class="hist">' + esc(o.hist) + '</span>' : '') + '</div>' : '') + '</div><span class="k">' + (i + 1) + '</span></div>';
+  }).join('');
+  const other = '<div class="opt' + (c === 'other' ? ' on' : '') + '" role="radio" aria-checked="' + (c === 'other') + '" data-act="choose" data-id="' + d.id + '" data-o="other"><span class="radio"></span><div class="ob"><div class="ol">Something else</div>' +
+    (c === 'other' ? '<textarea id="dcd-ans" data-id="' + d.id + '" placeholder="Answer in your own words. ⌘⏎ sends.">' + esc(S.drafts[d.id] || '') + '</textarea><button class="mic" data-act="mic" data-id="' + d.id + '">🎙 Speak instead</button>' : '') + '</div><span class="k">r</span></div>';
+  return '<div class="opts" role="radiogroup">' + rows + other + '</div>';
+}
+function convHtml(d){
+  if (!d.sess){
+    return '<aside class="conv" aria-label="Why this came up"><div class="ch"><div class="tt"><b>Why this came up</b><span>' + esc(d.origin) + '</span></div><button class="x" data-act="conv" aria-label="Hide">×</button></div>' +
+      '<div class="cb" id="dcd-cb"><div class="cbi">' + d.sources.map(x => '<div class="cm src"><span class="w">' + esc(x.k) + '</span>' + esc(x.t) + '</div>').join('') + '</div></div><div class="cf"><span>Read-only</span></div></aside>';
+  }
+  const s = sess(d.sess);
+  const body = s.msgs.map(m => {
+    if (m.r === 'user') return '<div class="cm user">' + esc(m.t) + '</div>';
+    if (m.r === 'agent') return '<div class="cm agent">' + esc(m.t) + '</div>';
+    if (m.r === 'tool') return '<div class="cm tool">' + esc(m.t) + '</div>';
+    if (m.r === 'dlv') return '<div class="cm dlv"><div class="h">' + esc(m.h) + '</div>' + m.lines.map(l => '<div>' + esc(l) + '</div>').join('') + '</div>';
+    const x = D(m.id), me = x.id === d.id;
+    return '<div class="cm dq' + (me ? ' me' : '') + '"' + (me ? '' : ' data-act="goto" data-id="' + x.id + '"') + '><div class="w">Agent asked' + (me ? ' · this decision' : '') + '</div><div>' + esc(x.title) + '</div>' + (isOpen(x) ? '' : '<div class="a">→ ' + esc(x.res.mode === 'close' ? 'Closed' : shortRes(x)) + '</div>') + '</div>';
+  }).join('') + (s.status === 'running' ? '<div class="cm working">Agent is working…</div>' : '');
+  return '<aside class="conv" aria-label="Conversation"><div class="ch"><div class="tt"><b>Conversation</b><span>' + esc(s.title) + '</span></div><button class="x" data-act="conv" aria-label="Hide conversation">×</button></div>' +
+    '<div class="cb" id="dcd-cb" data-n="' + s.msgs.length + '"><div class="cbi">' + body + '</div></div><div class="cf"><span>Read-only</span><button class="lnk" data-act="native" data-k="' + s.key + '">Open the session ↗</button></div></aside>';
+}
+function detailHtml(d){
+  if (!d) return '<div class="empty"><b>You\'re all caught up.</b>Nothing needs your judgment right now.</div>';
+  const tog = hasConv(d) ? '<button class="lnk ctog' + (S.conv ? ' on' : '') + '" data-act="conv">' + (S.conv ? 'Hide ' : 'Show ') + (d.sess ? 'conversation' : 'why this came up') + '</button>' : '';
+  let h = '<div class="det"><div class="dh"><div class="src">' + esc(src(d)) + ' · ' + age(d.at) + '</div>' + tog + '</div><h2>' + esc(d.title) + '</h2><p class="ctx">' + esc(d.context) + '</p>';
+  if (isOpen(d)){
+    h += optionsHtml(d);
+    if (S.closing === d.id){
+      h += '<div class="closebox"><div class="muted" style="font-size:13px">Close this without answering. The agent is told, so it doesn\'t wait.</div><textarea id="dcd-note" placeholder="Reason for the agent (optional)"></textarea><div class="acts"><button class="btn primary" data-act="closego" data-id="' + d.id + '">Close</button><button class="btn" data-act="closecancel">Cancel</button></div></div>';
+    } else {
+      h += '<div class="foot"><button class="btn primary" data-act="send" data-id="' + d.id + '">Send</button><span class="sp"></span><button class="lnk" data-act="closeask" data-id="' + d.id + '">Close without answering</button></div>';
+    }
+  } else {
+    const r = d.res;
+    const lbl = r.mode === 'close' ? 'Closed without an answer' : r.by === 'agent' ? 'Settled in the conversation' : 'You decided';
+    const av = r.mode === 'close' ? (r.note ? '“' + r.note + '”' : 'No reason given') : shortRes(d);
+    h += '<div class="ans"><div class="lbl">' + lbl + ' · ' + age(r.at) + '</div><div class="av">' + esc(av) + '</div>' +
+      (r.revisedFrom ? '<div class="m2">Changed from ' + esc(r.revisedFrom) + '</div>' : '') +
+      '<div class="m2">' + esc(deliveryLine(d)) + (d.effect ? ' ' + esc(d.effect) + '.' : '') + '</div></div>';
+    if (S.revising === d.id){
+      const acted = d.effect && d.delivery && (d.delivery.state === 'delivered' || d.delivery.state === 'chat');
+      const unsent = d.delivery && (d.delivery.state === 'queued' || d.delivery.state === 'waiting');
+      h += '<div class="banner">' + (unsent ? 'This hasn\'t been sent yet, so changing it just replaces it.' : acted ? 'The agent already acted on this: <b>' + esc(d.effect) + '</b>. Your new answer goes to it as a correction. It will undo what it can and ask you about anything it can\'t.' : 'The agent already has your answer. The change goes to it as a correction.') + '</div>';
+      h += optionsHtml(d) + '<div class="foot"><button class="btn primary" data-act="send" data-id="' + d.id + '" data-rev="1">Send change</button><span class="sp"></span><button class="lnk" data-act="revcancel">Cancel</button></div>';
+    } else if (d.status === 'resolved' && !(S.pending && S.pending.id === d.id)) {
+      h += '<div class="foot"><button class="btn" data-act="revise" data-id="' + d.id + '">Change answer</button></div>';
+    }
+  }
+  return h + '</div>';
+}
+function renderInbox(){
+  const open = openSorted(), done = doneSorted();
+  const L = S.tab === 'open' ? open : done;
+  if (!L.find(d => d.id === S.sel)) S.sel = L.length ? L[0].id : null;
+  const d = D(S.sel), showConv = S.conv && hasConv(d);
+  const row = x => '<div class="row' + (x.id === S.sel ? ' sel' : '') + (isOpen(x) ? '' : ' done') + '" data-act="sel" data-id="' + x.id + '"><div class="q">' + esc(x.title) + '</div>' +
+    (isOpen(x) ? '<div class="s">' + (x.status === 'sending' ? 'Sending…' : esc(src(x)) + ' · ' + age(x.at)) + '</div>' : '<div class="s ans">' + (x.status === 'sending' ? 'Sending…' : '→ ' + esc(shortRes(x))) + '</div>') + '</div>';
+  let list;
+  if (S.tab === 'open'){
+    const b = open.filter(x => x.blocking), n = open.filter(x => !x.blocking);
+    list = (b.length ? '<div class="sec">Agents waiting on you</div>' + b.map(row).join('') : '') + (n.length ? '<div class="sec">When you have a moment</div>' + n.map(row).join('') : '');
+    if (!open.length) list = '<div class="empty" style="padding:40px 18px">Nothing open.</div>';
+  } else list = done.length ? '<div class="sec">Recently decided</div>' + done.map(row).join('') : '<div class="empty" style="padding:40px 18px">Nothing decided yet.</div>';
+  main.innerHTML = '<div class="ibx' + (showConv ? ' wconv' : '') + '"><div class="list" data-keep="list">' + list + '<div class="listfoot">Press <kbd>?</kbd> for shortcuts</div></div><div class="detcol" data-keep="det">' + detailHtml(d) + '</div>' + (showConv ? convHtml(d) : '') + '</div>';
+  const cb = document.getElementById('dcd-cb');
+  if (cb){
+    const key = S.sel + '|' + (cb.dataset.n || '');
+    const prevSel = lastScroll.split('|')[0];
+    if (key !== lastScroll){
+      const me = cb.querySelector('.me');
+      if (prevSel === S.sel || !me) cb.scrollTop = cb.scrollHeight;
+      else cb.scrollTop = Math.max(0, me.offsetTop - cb.clientHeight / 3);
+      lastScroll = key;
+    } else if (S.scrollKeep != null) cb.scrollTop = S.scrollKeep;
+  } else lastScroll = '';
+}
+function renderPanel(){
+  const s = sess(S.active) || sess(S.order[0]); S.active = s.key;
+  const mine = S.decisions.filter(d => d.sess === s.key);
+  const open = mine.filter(isOpen).sort((a,b) => (b.blocking - a.blocking) || (score(b) - score(a))), done = mine.filter(d => !isOpen(d));
+  const side = '<div class="hd">Decisions</div>' +
+    (open.length ? open.map(d => '<div class="qc"><div class="qq" data-act="goto" data-id="' + d.id + '">' + esc(d.title) + '</div>' + (d.blocking ? '<div class="wait">Agent is waiting</div>' : '') +
+      (d.status === 'open' ? '<div class="qb">' + d.options.map(o => '<button class="' + (o.rec ? 'r' : '') + '" data-act="quick" data-id="' + d.id + '" data-o="' + o.id + '">' + esc(o.label) + '</button>').join('') + '<button data-act="goto" data-id="' + d.id + '">Something else…</button></div>' : '<div class="muted" style="font-size:12.5px">Sending…</div>') + '</div>').join('')
+      : '<div class="muted" style="font-size:13px">Nothing waiting on you here.</div>') +
+    (done.length ? '<details class="dd"><summary>' + done.length + ' decided</summary>' + done.map(d => '<div class="di" data-act="goto" data-id="' + d.id + '"><div>' + esc(d.title) + '</div><div class="a">→ ' + esc(d.res.mode === 'close' ? 'Closed' : shortRes(d)) + (d.delivery && (d.delivery.state === 'queued' || d.delivery.state === 'waiting') ? ' · not sent yet' : '') + '</div></div>').join('') + '</details>' : '');
+  main.innerHTML = '<div class="pv"><div class="native"><b>The existing session chat</b><span>Unchanged. Decide only adds the panel on the right.</span></div><div class="side" data-keep="side">' + side + '</div></div>';
+}
+function render(){
+  const keep = {}; main.querySelectorAll('[data-keep]').forEach(el => { keep[el.dataset.keep] = el.scrollTop; });
+  const cbPrev = document.getElementById('dcd-cb'); S.scrollKeep = cbPrev ? cbPrev.scrollTop : null;
+  root.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
+  const nOpen = S.decisions.filter(isOpen).length;
+  if (S.view === 'inbox') tabsEl.innerHTML = '<button data-act="tab" data-t="open" class="' + (S.tab === 'open' ? 'on' : '') + '">Open<span class="n">' + nOpen + '</span></button><button data-act="tab" data-t="done" class="' + (S.tab === 'done' ? 'on' : '') + '">Done</button>';
+  else tabsEl.innerHTML = '<label class="muted">Session<select id="dcd-ss">' + S.order.map(k => '<option value="' + k + '"' + (k === S.active ? ' selected' : '') + '>' + esc(S.sessions[k].title) + '</option>').join('') + '</select></label>';
+  const ae = document.activeElement, focusAns = ae && ae.id === 'dcd-ans';
+  if (S.view === 'inbox') renderInbox(); else renderPanel();
+  main.querySelectorAll('[data-keep]').forEach(el => { const k = el.dataset.keep; if (keep[k] == null) return; if (k === 'det' && S.sel !== lastDetSel) return; el.scrollTop = keep[k]; });
+  lastDetSel = S.sel;
+  if (focusAns){ const a = document.getElementById('dcd-ans'); if (a){ a.focus(); a.setSelectionRange(a.value.length, a.value.length); } }
+  document.getElementById('dcd-pop').hidden = !S.demo;
+  document.getElementById('dcd-logw').hidden = !S.showLog;
+  document.getElementById('dcd-keys').hidden = !S.showKeys;
+  logEl.innerHTML = S.log.slice().reverse().map(([t, x]) => '<li>' + esc(t) + '  ' + esc(x) + '</li>').join('');
+}
+function toast(text, withUndo){ toastEl.hidden = false; toastEl.innerHTML = '<span>' + esc(text) + '</span>' + (withUndo ? '<button data-act="undo">Undo</button>' : ''); }
+function hideToast(){ toastEl.hidden = true; }
+function sendFor(d, revise){
+  const c = defaultChoice(d);
+  if (!c) return;
+  if (c === 'other'){ const t = (S.drafts[d.id] || '').trim(); if (!t){ const a = document.getElementById('dcd-ans'); if (a) a.focus(); return; } delete S.drafts[d.id]; resolve(d, {mode:'answer', text:t}, revise); }
+  else resolve(d, {mode:'option', optionId:c}, revise);
+}
+function choose(d, o){ S.choice[d.id] = o; S.closing = null; render(); if (o === 'other'){ const a = document.getElementById('dcd-ans'); if (a) a.focus(); } }
+
+root.addEventListener('input', e => { if (e.target.id === 'dcd-ans') S.drafts[e.target.dataset.id] = e.target.value; });
+root.addEventListener('change', e => { if (e.target.id === 'dcd-ss'){ S.active = e.target.value; render(); } });
+root.addEventListener('click', e => {
+  if (e.target.closest('textarea') || e.target.closest('select') || e.target.closest('summary')) return;
+  const b = e.target.closest('[data-act]');
+  if (!b){ if (S.demo){ S.demo = false; render(); } return; }
+  const a = b.dataset.act, d = b.dataset.id ? D(b.dataset.id) : null;
+  if (a !== 'demo' && a !== 'sim' && S.demo) S.demo = false;
+  if (a === 'view'){ S.view = b.dataset.v; if (S.view === 'panel'){ const x = D(S.sel); if (x && x.sess) S.active = x.sess; } render(); }
+  else if (a === 'tab'){ S.tab = b.dataset.t; S.revising = null; S.closing = null; render(); }
+  else if (a === 'sel'){ S.sel = b.dataset.id; S.revising = null; S.closing = null; render(); }
+  else if (a === 'conv'){ S.conv = !S.conv; render(); }
+  else if (a === 'native'){ toast('In the real plugin, this opens the session in the normal chat view', false); later(hideToast, 2500); }
+  else if (a === 'goto'){ S.view = 'inbox'; S.tab = isOpen(d) ? 'open' : 'done'; S.sel = d.id; render(); }
+  else if (a === 'choose') choose(d, b.dataset.o);
+  else if (a === 'send') sendFor(d, b.dataset.rev === '1');
+  else if (a === 'quick') resolve(d, {mode:'option', optionId:b.dataset.o});
+  else if (a === 'closeask'){ S.closing = d.id; render(); const n = document.getElementById('dcd-note'); if (n) n.focus(); }
+  else if (a === 'closego'){ const n = document.getElementById('dcd-note'); resolve(d, {mode:'close', note:(n && n.value.trim()) || undefined}); }
+  else if (a === 'closecancel'){ S.closing = null; render(); }
+  else if (a === 'revise'){ S.revising = d.id; delete S.choice[d.id]; render(); }
+  else if (a === 'revcancel'){ S.revising = null; render(); }
+  else if (a === 'undo') undo();
+  else if (a === 'mic'){ const t = document.getElementById('dcd-ans'); if (!t) return; t.placeholder = 'Listening…'; b.textContent = '● Listening…';
+    later(() => { S.drafts[d.id] = d.voice || 'Go with your recommendation, and tell me if anything changes.'; render(); const t2 = document.getElementById('dcd-ans'); if (t2) t2.focus(); }, 1400); }
+  else if (a === 'demo'){ S.demo = !S.demo; render(); }
+  else if (a === 'sim'){ const k = b.dataset.s; S.demo = false; if (k === 'reset') start(); else if (k === 'burst') simBurst(); else if (k === 'scan') simScan(); else if (k === 'reply') simReply(); else { S.showLog = !S.showLog; render(); } }
+});
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'textarea' || tag === 'input' || tag === 'select'){
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)){
+      e.preventDefault();
+      if (e.target.id === 'dcd-note'){ const x = root.querySelector('[data-act="closego"]'); if (x) x.click(); }
+      else { const x = root.querySelector('[data-act="send"]'); if (x) x.click(); }
+    }
+    if (e.key === 'Escape') e.target.blur();
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '?'){ S.showKeys = !S.showKeys; render(); return; }
+  if (e.key === 'Escape'){ S.showKeys = false; S.demo = false; S.closing = null; S.revising = null; render(); return; }
+  if (e.key === 'u'){ undo(); return; }
+  if (S.view !== 'inbox') return;
+  const L = S.tab === 'open' ? openSorted() : doneSorted(), i = L.findIndex(x => x.id === S.sel), d = D(S.sel);
+  if (e.key === 'j' || e.key === 'ArrowDown'){ if (L[i + 1]){ S.sel = L[i + 1].id; S.revising = null; S.closing = null; } render(); e.preventDefault(); return; }
+  if (e.key === 'k' || e.key === 'ArrowUp'){ if (L[i - 1]){ S.sel = L[i - 1].id; S.revising = null; S.closing = null; } render(); e.preventDefault(); return; }
+  if (e.key === 'c'){ S.conv = !S.conv; render(); return; }
+  if (!d) return;
+  const editing = (d.status === 'open') || S.revising === d.id;
+  if (!editing) return;
+  if (/^[1-9]$/.test(e.key)){ const o = d.options[+e.key - 1]; if (o) choose(d, o.id); }
+  else if (e.key === 'r'){ e.preventDefault(); choose(d, 'other'); }
+  else if (e.key === 'Enter'){ e.preventDefault(); sendFor(d, S.revising === d.id); }
+  else if (e.key === 'x' && d.status === 'open'){ S.closing = d.id; render(); const n = document.getElementById('dcd-note'); if (n) n.focus(); }
+});
+function start(){
+  timers.forEach(clearTimeout); timers = [];
+  if (S && S.pending) clearTimeout(S.pending.timer);
+  S = seed(); lastScroll = ''; lastDetSel = null; hideToast();
+  later(() => { const s = S.sessions['s-b']; s.status = 'idle'; s.msgs.push({r:'agent', t:'Finished the safe merges (11 pages).'}); log('s-b run finished'); render(); pump(s); }, 45000);
+  render();
+}
+setInterval(() => { const ae = document.activeElement; if (S && !(ae && ae.tagName === 'TEXTAREA')) render(); }, 30000);
+start();
+})();
+</script></body></html>
