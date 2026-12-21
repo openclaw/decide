@@ -16,7 +16,7 @@ import { caller, fixture, input } from "./core-fixtures.js";
 
 type Handler = Parameters<OpenClawPluginApi["registerGatewayMethod"]>[1];
 type Request = Parameters<Handler>[0];
-function gateway(messages: unknown[] = []) {
+function gateway(messages: unknown[] = [], readPersonProfileId?: () => string | undefined) {
   const f = fixture();
   const handlers = new Map<string, Handler>();
   const reads: unknown[] = [];
@@ -54,18 +54,21 @@ function gateway(messages: unknown[] = []) {
       },
     },
   } as unknown as OpenClawPluginApi;
-  registerGatewayMethods(api, f);
+  registerGatewayMethods(api, f, readPersonProfileId);
   assert.deepEqual([...handlers.keys()].sort(), Object.values(DecideMethods).sort());
   async function request<T = unknown>(
     name: string,
     params: Record<string, unknown>,
     expectedError?: string,
+    profile?: { profileId: string; displayName: string | null },
   ) {
     const responses: Parameters<Request["respond"]>[] = [];
     const respond: Request["respond"] = (...args) => {
       responses.push(args);
     };
-    await handlers.get(name)!({ params, respond } as Request);
+    await handlers.get(name)!({
+      params, respond, client: profile ? { authenticatedUserProfile: profile } : null,
+    } as Request);
     assert.equal(responses.length, 1);
     const [ok, payload, error] = responses[0];
     assert.equal(error?.code, expectedError, error?.message);
@@ -100,6 +103,26 @@ test("admin methods get, answer, undo, commit now, and change use the same op/re
     answer: { kind: "close", text: "changed" },
   });
   assert.equal(change.decision.pending!.answer.revision, 2);
+});
+
+test("only the admitted person and a matching authenticated name follow each answer revision", async () => {
+  let personId: string | undefined = "alice";
+  const { request, add } = gateway([], () => personId);
+  const { id } = await add();
+  const profile = { profileId: "alice", displayName: " Alice Smith " };
+  const params = { id, expectedRevision: 1, answer: { kind: "close" } };
+  await request("decide.answer", { ...params, answer: { ...params.answer, person: profile } }, "INVALID_REQUEST");
+  const first = await request<AnswerResult>("decide.answer", params, undefined, profile);
+  personId = "bob";
+  const done = await request<GetResult>("decide.commitNow", { id, opId: first.opId });
+  assert.deepEqual(done.decision.answer?.person, { profileId: "alice", displayName: "Alice Smith" });
+  const change = await request<AnswerResult>("decide.answer", { ...params, expectedRevision: 3 }, undefined, profile);
+  const changed = await request<GetResult>("decide.commitNow", { id, opId: change.opId });
+  assert.deepEqual(changed.decision.history[0].person, done.decision.answer?.person);
+  assert.deepEqual(changed.decision.answer?.person, { profileId: "bob" });
+  personId = undefined;
+  const unknown = await request<AnswerResult>("decide.answer", { ...params, expectedRevision: 5 }, undefined, profile);
+  assert.equal(unknown.decision.pending?.answer.person, undefined);
 });
 
 test("missing records and malformed wire params fail without mutating or reading history", async () => {

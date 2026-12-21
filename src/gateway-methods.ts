@@ -1,3 +1,4 @@
+import { getGatewayRequestAuthorityV1 } from "openclaw/plugin-sdk/gateway-request-authority";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { Type, type Static, type TSchema } from "typebox";
 import { Check } from "typebox/value";
@@ -12,6 +13,9 @@ import { DecideMethods, humanScope, type AnswerResult, type GetResult, type Rece
 import { decisionList } from "./ranking.js";
 import { readSessionTitles } from "./session-title.js";
 import { normalizeTranscript } from "./transcript.js";
+
+type GatewayHandler = Parameters<OpenClawPluginApi["registerGatewayMethod"]>[1];
+type Client = Parameters<GatewayHandler>[0]["client"];
 
 const strict = { additionalProperties: false };
 const nonblank = Type.String({ pattern: "\\S" });
@@ -61,19 +65,20 @@ const transcript = Type.Object(
 export function registerGatewayMethods(
   api: OpenClawPluginApi,
   { decisions }: { decisions: DecisionsApi },
+  readPersonProfileId = () => getGatewayRequestAuthorityV1()?.personProfileId,
 ): void {
   function register<T extends TSchema>(
     method: string,
     schema: T,
-    handle: (params: Static<T>) => Promise<unknown>,
+    handle: (params: Static<T>, client: Client) => Promise<unknown>,
   ) {
     api.registerGatewayMethod(
       method,
-      async ({ params, respond }) => {
+      async ({ params, respond, client }) => {
         try {
           if (!Check(schema, params))
             throw new DecisionRuleError(`Invalid parameters for ${method}`);
-          respond(true, await handle(params));
+          respond(true, await handle(params, client));
         } catch (error) {
           const code =
             error instanceof DecisionNotFoundError
@@ -130,8 +135,12 @@ export function registerGatewayMethods(
   register(
     DecideMethods.answer,
     answer,
-    async ({ id, expectedRevision, answer }): Promise<AnswerResult> => {
-      const decision = await decisions.answer(id, expectedRevision, answer);
+    async ({ id, expectedRevision, answer }, client): Promise<AnswerResult> => {
+      const profileId = readPersonProfileId();
+      const profile = client?.authenticatedUserProfile;
+      const displayName = profile && profile.profileId === profileId ? profile.displayName?.trim() : undefined;
+      const person = profileId ? { profileId, ...(displayName ? { displayName } : {}) } : undefined;
+      const decision = await decisions.answer(id, expectedRevision, answer, person);
       const { opId, commitAt } = decision.pending!;
       return { decision, opId, commitAt };
     },

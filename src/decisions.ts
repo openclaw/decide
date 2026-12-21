@@ -165,8 +165,8 @@ export function createDecisionsWithStore(
     },
     get: (id) => store.decisions.lookup(id),
     list,
-    answer: (id, revision, input) =>
-      mutate(id, (d) => lifecycle.answer(d, input, randomUUID(), now()), revision),
+    answer: (id, revision, input, person) =>
+      mutate(id, (d) => lifecycle.answer(d, input, randomUUID(), now(), person), revision),
     undo: (id, opId) => mutate(id, (d) => lifecycle.undo(d, opId, now())),
     dispatches,
     commit,

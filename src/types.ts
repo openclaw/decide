@@ -23,12 +23,15 @@ export type DecisionSource = {
 
 export type AnswerKind = "option" | "text" | "close";
 
+export type AnswerPerson = { profileId: string; displayName?: string };
+
 export type Answer = {
   revision: number;
   kind: AnswerKind;
   optionId?: string;
   text?: string;
   by: "person" | "agent";
+  person?: AnswerPerson;
   committedAt?: number;
   at: number;
 };

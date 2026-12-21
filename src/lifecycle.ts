@@ -6,6 +6,7 @@ import {
   type AgentUpdatePatch,
   type Answer,
   type AnswerInput,
+  type AnswerPerson,
   type CreateDecisionInput,
   type Decision,
   type Delivery,
@@ -84,7 +85,9 @@ function choice(d: Decision, input: AnswerInput): AnswerInput {
   }
 }
 
-export function answer(d: Decision, input: AnswerInput, opId: string, now: number): Decision {
+export function answer(
+  d: Decision, input: AnswerInput, opId: string, now: number, person?: AnswerPerson,
+): Decision {
   if (d.status === "withdrawn" || d.status === "pending") throw new DecisionConflictError(d.id);
   if (
     (d.delivery.channel === "new-session" && d.delivery.state === "sent") ||
@@ -97,6 +100,7 @@ export function answer(d: Decision, input: AnswerInput, opId: string, now: numbe
     ...choice(d, input),
     revision: (d.answer?.revision ?? 0) + 1,
     by: "person",
+    ...(person ? { person } : {}),
     at: now,
   };
   return {
