@@ -33,6 +33,25 @@ export function inbox(rows: DecisionView[]): Inbox {
   };
 }
 
+export function sessionBadge(
+  rows: readonly DecisionView[],
+  { sessionKey, agentId }: { sessionKey: string; agentId?: string },
+) {
+  if (!sessionKey || !agentId) return;
+  const open = rows.filter(
+    (d) => d.status === "open" && d.source.sessionKey === sessionKey && d.source.agentId === agentId,
+  );
+  if (!open.length) return;
+  const blocking = open.filter((d) => d.blocking).length;
+  const count = `${open.length} open`;
+  const noun = open.length === 1 ? "decision" : "decisions";
+  return {
+    label: blocking ? `${count} · ${blocking} blocking` : count,
+    ariaLabel: `Open Decide for this session: ${count} ${noun}${blocking ? `, ${blocking} blocking` : ""}`,
+    blocking,
+  };
+}
+
 export function sections(data: Inbox, tab: Tab) {
   return (
     tab === "done"

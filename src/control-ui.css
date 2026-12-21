@@ -176,3 +176,21 @@
 .decide-inline .decide-rec { margin-left: 8px; }
 .decide-inline .decide-line { display: list-item; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; list-style-position: inside; }
 .decide-receipt[open] .decide-line { margin-bottom: 12px; color: var(--muted); }
+.decide-session-badge {
+  align-self: flex-start;
+  flex: none;
+  min-height: 28px;
+  margin: 2px 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px/1.25 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.decide-session-badge[data-blocking] { color: var(--text); font-weight: 600; }
+.decide-session-badge:hover { color: var(--text-strong); background: var(--session-header-control-hover-bg); }
+.decide-session-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

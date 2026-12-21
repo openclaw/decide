@@ -18,6 +18,7 @@
     "page",
     "navigation",
     "panel",
+    "accessory",
     "inline"
   ],
   "controlUi": {
