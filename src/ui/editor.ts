@@ -128,7 +128,7 @@ export function editor(
     radio.onchange = () => select(option);
     radios.push(radio);
     const copy = el("span", "option-copy");
-    const label = el("span", "option-label", option === "other" ? "Something else" : option.label);
+    const label = linked("span", "option-label", option === "other" ? "Something else" : option.label);
     copy.append(label);
     if (option !== "other") {
       if (option.recommended) label.append(el("span", "rec", "Recommended"));
@@ -164,7 +164,7 @@ export function editor(
   function edit() {
     editing = true;
     body.replaceChildren();
-    if (!open) body.append(el("div", "notice", changeNotice(d)));
+    if (!open) body.append(linked("div", "notice", changeNotice(d)));
     body.append(options, footer, closing);
     sync();
     if (!open) radios[0]?.focus();

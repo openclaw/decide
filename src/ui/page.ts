@@ -209,7 +209,7 @@ function page(
         const article = el("article", "article");
         const header = el("div", "meta");
         header.append(source, toggleButton);
-        article.append(back, header, el("h2", "title", d.title), linked("p", "context", d.context));
+        article.append(back, header, linked("h2", "title", d.title), linked("p", "context", d.context));
         form = editor(article, d, actions, saved?.draft);
         drafts.delete(d.id);
         detail.append(article);
@@ -241,7 +241,8 @@ function page(
     const key = shortcut(event.key, typing, event.metaKey || event.ctrlKey);
     if (
       key === undefined ||
-      (key === "Enter" && origin instanceof HTMLButtonElement && !form?.handlesEnter(origin))
+      (key === "Enter" && origin instanceof HTMLButtonElement && !form?.handlesEnter(origin)) ||
+      (key === "Enter" && origin instanceof Element && origin.closest("a[href]"))
     )
       return;
     event.preventDefault();

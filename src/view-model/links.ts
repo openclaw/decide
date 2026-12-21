@@ -5,18 +5,21 @@ const LINK = /\[([^\]\n]{1,300})\]\((https?:\/\/[^\s()<>]+(?:\([^\s()<>]*\)[^\s(
 const TRAILING = /[.,;:!?'"*_~]$/;
 const PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
-function count(text: string, char: string) {
-  return text.split(char).length - 1;
-}
-
 /** Drop sentence punctuation and unmatched closing brackets that follow a bare URL. */
 function trimUrl(url: string) {
-  for (;;) {
-    const last = url.at(-1) ?? "";
-    if (TRAILING.test(last)) url = url.slice(0, -1);
-    else if (PAIRS[last] && count(url, PAIRS[last]) < count(url, last)) url = url.slice(0, -1);
-    else return url;
+  const counts: Record<string, number> = { "(": 0, ")": 0, "[": 0, "]": 0, "{": 0, "}": 0 };
+  for (const char of url) if (char in counts) counts[char]++;
+  let end = url.length;
+  while (end > 0) {
+    const last = url[end - 1];
+    const open = PAIRS[last];
+    if (TRAILING.test(last)) end--;
+    else if (open && counts[open] < counts[last]) {
+      counts[last]--;
+      end--;
+    } else break;
   }
+  return url.slice(0, end);
 }
 
 /** Only absolute http(s) URLs become links. */

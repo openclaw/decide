@@ -50,3 +50,25 @@ test("text without links is one plain segment, and empty text has none", () => {
   assert.deepEqual(linkSegments("no links here"), [{ text: "no links here" }]);
   assert.deepEqual(linkSegments(""), []);
 });
+
+test("adversarial input stays fast", () => {
+  const inputs = [
+    "https://example.com/" + ")".repeat(47_980),
+    "https://example.com/" + ".".repeat(47_980),
+    "[".repeat(48_000),
+    "[a](https://example.com/" + "(".repeat(47_970),
+    "https://a.example/ ".repeat(2_600),
+  ];
+  for (const text of inputs) {
+    const started = performance.now();
+    const segments = linkSegments(text);
+    const elapsed = performance.now() - started;
+    assert.ok(elapsed < 250, `${elapsed.toFixed(0)} ms for ${text.slice(0, 30)}…`);
+    assert.equal(segments.map((s) => s.text).join(""), text);
+  }
+});
+
+test("a long run of closing brackets after a URL is trimmed to the URL", () => {
+  const text = "https://example.com/" + ")".repeat(5_000);
+  assert.deepEqual(linkSegments(text)[0], { text: "https://example.com/", href: "https://example.com/" });
+});
