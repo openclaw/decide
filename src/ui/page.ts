@@ -3,6 +3,7 @@ import type { DecisionView } from "../protocol.js";
 import {
   age,
   inbox,
+  knowledgeStatus,
   sections,
   selectedRow,
   sessionName,
@@ -188,7 +189,7 @@ function page(
           const row = button("", () => select(item), "row");
           row.append(
             el("span", "row-title", item.title),
-            el("span", "sub", `${sessionName(item)} · ${age(item.createdAt)}`),
+            el("span", "sub", `${sessionName(item)} · ${age(item.createdAt)}${knowledgeStatus(item)}`),
           );
           rowButtons.set(item.id, row);
           rows.append(row);

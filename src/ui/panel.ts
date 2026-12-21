@@ -1,7 +1,7 @@
 import type { ControlUiPanel } from "openclaw/plugin-sdk/control-ui";
 import type { DecisionView } from "../protocol.js";
 import { pageTarget } from "../view-model/location.js";
-import { summary } from "../view-model/inbox.js";
+import { knowledgeStatus, summary } from "../view-model/inbox.js";
 import { el, button } from "./dom.js";
 import { mountSurface, type Actions, type Content } from "./surface.js";
 
@@ -55,7 +55,7 @@ function panel(root: HTMLElement, { host, answer }: Actions): Content {
         decided.replaceChildren(el("summary", "sub", `${data.done.length} decided`));
         for (const d of data.done) {
           const item = button(d.title, () => open(d), "past");
-          item.append(el("span", "sub", `→ ${summary(d)}`));
+          item.append(el("span", "sub", `→ ${summary(d)}${knowledgeStatus(d)}`));
           decided.append(item);
         }
         list.append(decided);

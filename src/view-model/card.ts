@@ -1,5 +1,5 @@
 import type { DecisionView } from "../protocol.js";
-import { delivery, summary } from "./inbox.js";
+import { delivery, knowledgeStatus, summary } from "./inbox.js";
 
 export function cardState(d: DecisionView) {
   if (d.status === "open") return { kind: "open" } as const;
@@ -12,5 +12,5 @@ export function cardState(d: DecisionView) {
   const status = d.delivery.state === "sent"
     ? d.delivery.channel === "new-session" ? "Started a new session" : "Sent"
     : delivery(d);
-  return { kind: "receipt", line: `${choice} · ${status}` } as const;
+  return { kind: "receipt", line: `${choice} · ${status}${knowledgeStatus(d)}` } as const;
 }
