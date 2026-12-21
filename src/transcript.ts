@@ -1,3 +1,4 @@
+import { launchHeader } from "./format.js";
 import { knowledgeRecordPrefix } from "./knowledge.js";
 import type { TranscriptItem, TranscriptResult } from "./protocol.js";
 import type { Decision } from "./types.js";
@@ -130,11 +131,14 @@ export function normalizeTranscript(
     for (const part of parts) {
       if (!record(part)) continue;
       if (part.type === "text" && typeof part.text === "string") {
-        const text = filter ? filter(part.text) : part.text.trim();
+        let text = filter ? filter(part.text) : part.text.trim();
         if (!text) continue;
-        if (text.startsWith("Decisions resolved in Decide:")) {
-          const summary = text.split("\n").filter((line) => !line.startsWith(knowledgeRecordPrefix)).join("\n");
-          items.push({ kind: "delivery", text: summary, ...time });
+        const delivery = text.startsWith("Decisions resolved in Decide:");
+        if (delivery || text.startsWith(launchHeader)) {
+          text = text.split("\n").filter((line) => !line.startsWith(knowledgeRecordPrefix)).join("\n");
+        }
+        if (delivery) {
+          items.push({ kind: "delivery", text, ...time });
         } else if (role !== "system") {
           items.push({ kind: role === "assistant" ? "agent" : "user", text, ...time });
         }

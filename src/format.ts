@@ -67,11 +67,13 @@ export function formatOpen(decisions: Decision[]): string {
   ].join("\n");
 }
 
+export const launchHeader = "This session was started from Decide because the person chose an answer that starts new work. You are that new session: do the work here, and do not create another session.";
+
 export function formatNewSession(decision: Decision): string {
   const option = decision.options.find((o) => o.id === decision.answer?.optionId);
   if (!option) throw new Error(`${decision.id} has no selected option`);
   return [
-    "This session was started from Decide because the person chose an answer that starts new work. You are that new session: do the work here, and do not create another session.",
+    launchHeader,
     `Question (${decision.id}): ${quote(decision.title)}`,
     `Person's answer: ${quote(option.label)}`,
     `Context from the agent that asked: ${quote(decision.context)}`,
