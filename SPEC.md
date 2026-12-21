@@ -29,7 +29,7 @@ Goals
 Non-goals for this prototype
 
 - Rebuilding chat. Decide never contains a message composer or an interactive transcript.
-- Knowledge integration, including automations that scan Knowledge for decisions.
+- Direct unattended Knowledge writes and automations that scan Knowledge for decisions.
 - Detecting decisions with a model (phase 2, behind the Decision Assistance Labs flag) and learning from past answers (phase 3).
 - Channel notifications.
 - Multiple people sharing one inbox (see §10 for the path there).
@@ -135,6 +135,7 @@ type Answer = {
   optionId?: string;
   text?: string;              // own words, or close reason
   by: "person" | "agent";
+  person?: { profileId: string; displayName?: string }; // snapshot at decide.answer
   at: number;
   committedAt?: number;      // orders person answers, including Send now
 };
@@ -172,7 +173,7 @@ One named `api.registerTool` factory exposes the three operations using their fe
 
 `decision_resolve`: `id`, `summary`. For decisions the person settled in the conversation. Only for open decisions whose `source.sessionKey` and `sessionId` match the caller. Records `by: "agent"`, delivery `not-needed`.
 
-`decision_update`: `id` and any of `effects` (to add, bound to the current answer revision), `context` (open decisions only), `withdraw` with a reason. Same same-session restriction.
+`decision_update`: `id` and any of `effects` (bound to the current answer revision except for explicit Knowledge save references, §8.1), `context` (open decisions only), `withdraw` with a reason. Only the source session can update a decision, except for the narrow launch receipt in §8.1.
 
 ### 6.1 System guidance
 
@@ -211,7 +212,7 @@ open/pending ─decision_update withdraw, or source session reset/deleted─▶ 
 
 Once the new session starts successfully, the asking session gets a notice in its next internal batch, or a turn just for that notice if nothing else is queued. Retrying the notice cannot restart the new session.
 
-**Internal message format**:
+**Internal message format** (Knowledge records omitted here; see §8.1):
 
 ```
 Decisions resolved in Decide:
@@ -223,6 +224,15 @@ Report what you did with decision_update.
 
 Answer and reason text from the person is quoted data. Agent-supplied text shown in Decide is untrusted display text.
 
+### 8.1 Knowledge
+
+This is an interim agent workflow. Replace the event handoff and its static prompt guidance with direct saving once Knowledge supports unattended plugin writes. Decide never writes to a vault itself.
+
+- At `decide.answer`, snapshot `getGatewayRequestAuthorityV1().personProfileId` and the matching authenticated client profile’s display name. Neither request parameters nor `operator.admin` identify a person. Commit preserves that snapshot in the answer and its history. Undo discards the pending snapshot. Attribute the claim to `<display name> via Decide`, falling back to the profile ID, or `Unidentified person via Decide` if no person is verified. Existing rows remain valid.
+- Before the final reporting line, the frozen internal event includes one `Knowledge record: <JSON>` line per person answer. It contains the decision ID, answer revision, committed timestamp (answer time on legacy rows), attribution, question, short context, options, selected option or verbatim committed text, and claim. A close is **closed without answering**, with the reason if given. The claim is capped at 2,048 characters and marks truncation. The JSON retains the full committed answer or close reason. Upload large records in sequential chunks of at most 48 KiB decoded bytes with one request UUID; Knowledge imposes no total attachment size limit. Conversation excerpts omit these machine-readable lines. `decision_resolve` requests no save. When an answer launches a session, only the destination’s first message carries the record. The source notification never does.
+- The receiving agent looks for an active claim by reported reference, falling back to `knowledge_grep` for the decision ID. It retains the exact JSON via `knowledge_attach` and cites the returned evidence in `knowledge_create_claim` with `claim_kind: decision`, `assertion_origin: source` and the supplied attribution. A changed answer carries `replacesRevision` and, only if available at admission, `priorClaimRef`. Correct an existing active claim with `knowledge_correct` and a full replacement. If no prior claim exists, create the current revision once, even on a correction. Do not duplicate a saved revision. Skip silently when Knowledge tools are unavailable.
+- After verification the agent calls `decision_update` with an effect `{text: "Saved to Knowledge", ref: "knowledge:<claimId>@r<answerRevision>"}`. Use the replacement claim ID after a correction. A launched session may report only one Knowledge effect for the launching revision per call, with matching agent ID, destination key and reserved physical session ID. It cannot change the decision or report other effects. Late reports bind to the referenced committed revision, not the latest answer. The inbox, session panel and card show **Saved to Knowledge** only for the current revision. This is a report, not a live vault lookup or an action to undo.
+
 ## 9. Conversation excerpt
 
 A gateway method `decide.transcript` calls `api.runtime.subagent.getSessionMessages({ sessionKey, limit: 200 })` inside the person's request, so it runs with their permissions. The plugin keeps user text, agent text and Decide tool calls; other tool activity collapses into a single "…" line. The excerpt is anchored on the decision's `toolCallId`. No live updates in the prototype: the column reloads when a Decide change event arrives for that session or when the decision is reselected.
@@ -232,10 +242,10 @@ A gateway method `decide.transcript` calls `api.runtime.subagent.getSessionMessa
 Prototype: Decide is for the gateway owner only.
 
 - Human operations are plugin gateway methods (`decide.list`, `decide.get`, `decide.receipt`, `decide.answer`, `decide.undo`, `decide.commitNow`, `decide.transcript`) registered with `scope: "operator.admin"`. The browser calls them with `host.request`.
-- Agent operations are feature-contract tools that reject non-tool sources and are confined to the caller's own session.
+- Agent operations are feature-contract tools that reject non-tool sources and are confined to the caller’s own session, except for a destination’s launch save receipt (§8.1).
 - Feature events carry no content: `changed { revision, sessionKey? }`. The page refetches.
 
-Path to multiplayer, not built now: register the per-decision human methods with `sessionAccess: { mode: "write" }` (available in 2026.12.14), so the gateway checks that the person may act on that decision's session. Use session-scoped read methods (#222619, still open) for listing and transcripts, and record the answering person's `requesterProfile`. Permission checks happen when a request is admitted, never re-resolved during an already-admitted turn.
+Path to multiplayer, not built now: register the per-decision human methods with `sessionAccess: { mode: "write" }` (available in 2026.12.14), so the gateway checks that the person may act on that decision's session. Use session-scoped read methods (#222619, still open) for listing and transcripts, and keep the answering person’s profile snapshot separate from those access checks. Permission checks happen when a request is admitted, never re-resolved during an already-admitted turn.
 
 ## 11. Ranking
 

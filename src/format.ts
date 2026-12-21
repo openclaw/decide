@@ -1,3 +1,4 @@
+import { isKnowledgeEffect, knowledgeRecord, knowledgeRecordPrefix } from "./knowledge.js";
 import type { Answer, Decision, Delivery } from "./types.js";
 
 /** A lost legacy prompt claim may already have shown this answer to the agent. */
@@ -5,7 +6,7 @@ export function mayRepeat(d: Delivery): boolean {
   return !!d.mayRepeat || (d.state === "uncertain" && d.channel === "prompt");
 }
 
-function quote(text: string): string {
+function quote(text: string | object): string {
   return JSON.stringify(text).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 }
 
@@ -36,7 +37,7 @@ function resolvedLine(decision: Decision): string {
   }
   const previous = history.find((entry) => entry.revision === delivery.replacesRevision);
   if (delivery.correction && previous) {
-    const earlier = effects.filter((effect) => effect.answerRevision === previous.revision);
+    const earlier = effects.filter((effect) => effect.answerRevision === previous.revision && !isKnowledgeEffect(effect));
     const acted = earlier.length ? ` You already did: ${earlier.map((effect) => quote(effect.text)).join("; ")}.` : "";
     return `- ${id} changed: was ${describe(decision, previous)}, now ${current}.${acted} Undo what you can and say what you can't.`;
   }
@@ -44,8 +45,19 @@ function resolvedLine(decision: Decision): string {
   return `- ${id} ${quote(decision.title)} → ${current}${repeat}`;
 }
 
+function knowledgeLines(d: Decision) {
+  const record = knowledgeRecord(d);
+  return record ? [knowledgeRecordPrefix + quote(record)] : [];
+}
+
 export function formatAnswers(decisions: Decision[]): string {
-  return ["Decisions resolved in Decide:", ...decisions.map(resolvedLine), "Report what you did with decision_update."].join("\n");
+  const records = decisions.flatMap((d) => {
+    // Launches hand off in the destination, never in the source notification.
+    if (d.delivery.channel === "new-session" || d.options.some((o) => o.id === d.answer?.optionId && o.startsSession)) return [];
+    return knowledgeLines(d);
+  });
+  return ["Decisions resolved in Decide:", ...decisions.map(resolvedLine), ...records,
+    "Report what you did with decision_update."].join("\n");
 }
 
 export function formatOpen(decisions: Decision[]): string {
@@ -55,14 +67,17 @@ export function formatOpen(decisions: Decision[]): string {
   ].join("\n");
 }
 
+export const launchHeader = "This session was started from Decide because the person chose an answer that starts new work. You are that new session: do the work here, and do not create another session.";
+
 export function formatNewSession(decision: Decision): string {
   const option = decision.options.find((o) => o.id === decision.answer?.optionId);
   if (!option) throw new Error(`${decision.id} has no selected option`);
   return [
-    "This session was started from Decide because the person chose an answer that starts new work. You are that new session: do the work here, and do not create another session.",
+    launchHeader,
     `Question (${decision.id}): ${quote(decision.title)}`,
     `Person's answer: ${quote(option.label)}`,
     `Context from the agent that asked: ${quote(decision.context)}`,
     ...(option.detail ? [`Selected option details: ${quote(option.detail)}`] : []),
+    ...knowledgeLines(decision),
   ].join("\n");
 }

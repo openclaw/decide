@@ -2,6 +2,7 @@ import type {
   AgentCaller,
   AgentUpdatePatch,
   AnswerInput,
+  AnswerPerson,
   CreateDecisionInput,
   Decision,
   DecisionId,
@@ -62,7 +63,7 @@ export interface DecisionsApi {
   list(filter?: DecisionListFilter): Promise<Decision[]>;
 
   /** open → pending, or answered/closed → pending for a change. Returns the pending decision. */
-  answer(id: DecisionId, expectedRevision: number, input: AnswerInput): Promise<Decision>;
+  answer(id: DecisionId, expectedRevision: number, input: AnswerInput, person?: AnswerPerson): Promise<Decision>;
   /** pending → previous state. Rejected once commitAt has passed. */
   undo(id: DecisionId, opId: string): Promise<Decision>;
   /** pending → answered/closed with delivery queued, in one transition. */

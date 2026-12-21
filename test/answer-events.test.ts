@@ -16,6 +16,7 @@ test("an idle non-blocking session gets one internal turn, not another for an ag
   assert.equal(event.options.expectedTarget, f.target);
   assert.equal(event.options.presentation, "internal");
   assert.match(event.text, /Question idle\?.*Proceed/);
+  assert.match(event.text, /Knowledge record: .*"id":"D-1","answerRevision":1,"committedAt":/);
   event.accept();
   event.settle();
   await flush();
@@ -146,6 +147,9 @@ for (const mixed of [false, true]) {
     assert.notEqual(notice.options.idempotencyKey, f.calls[0].options.idempotencyKey);
     assert.match(notice.text, /D-1 .*started a new session: agent:main:decide-d-1.*work continues there, not here/);
     assert.equal(notice.text.includes("D-2 "), mixed);
+    assert.equal(f.calls[0].text.match(/^Knowledge record: /gm)?.length, 1);
+    assert.doesNotMatch(notice.text, /Knowledge record: .*"id":"D-1"/);
+    assert.equal(notice.text.includes("Knowledge record:"), mixed);
     await service.stop();
     const next = await f.restart();
     await next.fire();
@@ -179,5 +183,37 @@ test("a different decision entering Undo during target capture delays admission 
   await service.fire();
   assert.equal(f.calls.length, 1);
   assert.match(f.calls[0].text, /D-1 .*\n- D-2 /);
+  await service.stop();
+});
+
+test("only the reserved launch session can report its Knowledge save, not other effects or edits", async () => {
+  const f = events();
+  const service = await f.start();
+  const { id } = await f.answer("launch", "new");
+  await service.fire();
+  const [launch] = f.calls;
+  launch.accept();
+  await flush();
+  const { sessionKey } = launch.options;
+  const destination = { ...caller, sessionKey, sessionId: f.sessions.get(sessionKey)! };
+  const save = { text: "Stored", ref: "knowledge:claim-id@r1" };
+  for (const patch of [{ sessionKey: "other" }, { sessionId: "reset" }, { agentId: "other" }]) {
+    await assert.rejects(f.decisions.agentUpdate(id, { ...destination, ...patch }, { effects: [save] }), /different session/);
+  }
+  for (const patch of [
+    { effects: [{ text: "Other effect" }] }, { effects: [save, { text: "Other effect" }] },
+    { effects: [{ ...save, ref: "knowledge:claim-id@r2" }] },
+    { effects: [save], context: "New" }, { effects: [save], withdraw: { reason: "Stop" } },
+  ]) await assert.rejects(f.decisions.agentUpdate(id, destination, patch), /different session/);
+  await f.decisions.agentUpdate(id, destination, { effects: [save] });
+  launch.settle();
+  await flush();
+  await service.fire();
+  const row = await f.get(id);
+  assert.equal(row.effects.length, 1);
+  assert.equal(row.effects[0].ref, save.ref);
+  assert.equal(row.effects[0].text, "Saved to Knowledge");
+  assert.equal(row.delivery.state, "sent");
+  assert.doesNotMatch(f.calls[1].text, /Knowledge record:/);
   await service.stop();
 });

@@ -1,3 +1,4 @@
+import { knowledgeRevision } from "./knowledge.js";
 import { DecisionConflictError, DecisionRuleError } from "./decisions-api.js";
 import {
   MAX_OPEN_BLOCKING_PER_SESSION,
@@ -6,6 +7,7 @@ import {
   type AgentUpdatePatch,
   type Answer,
   type AnswerInput,
+  type AnswerPerson,
   type CreateDecisionInput,
   type Decision,
   type Delivery,
@@ -84,7 +86,9 @@ function choice(d: Decision, input: AnswerInput): AnswerInput {
   }
 }
 
-export function answer(d: Decision, input: AnswerInput, opId: string, now: number): Decision {
+export function answer(
+  d: Decision, input: AnswerInput, opId: string, now: number, person?: AnswerPerson,
+): Decision {
   if (d.status === "withdrawn" || d.status === "pending") throw new DecisionConflictError(d.id);
   if (
     (d.delivery.channel === "new-session" && d.delivery.state === "sent") ||
@@ -97,6 +101,7 @@ export function answer(d: Decision, input: AnswerInput, opId: string, now: numbe
     ...choice(d, input),
     revision: (d.answer?.revision ?? 0) + 1,
     by: "person",
+    ...(person ? { person } : {}),
     at: now,
   };
   return {
@@ -182,13 +187,23 @@ function withdraw(d: Decision, reason: string, now: number): Decision {
   };
 }
 
+function reportsLaunchSave(d: Decision, caller: AgentCaller, patch: AgentUpdatePatch) {
+  const { answer, delivery } = d;
+  return delivery.channel === "new-session" && answer?.by === "person" &&
+    delivery.answerRevision === answer.revision && d.source.agentId === caller.agentId &&
+    delivery.newSessionKey === caller.sessionKey && delivery.reservedSessionId === caller.sessionId &&
+    patch.context === undefined && !patch.withdraw && patch.effects?.length === 1 &&
+    knowledgeRevision(patch.effects[0].ref) === answer.revision;
+}
+
 export function agentUpdate(
   d: Decision,
   caller: AgentCaller,
   patch: AgentUpdatePatch,
   now: number,
 ): Decision {
-  checkCaller(d, caller);
+  const launchSave = reportsLaunchSave(d, caller, patch);
+  if (!launchSave) checkCaller(d, caller);
   if (d.status === "withdrawn") throw new DecisionConflictError(d.id);
   if (patch.context === undefined && !patch.withdraw && !patch.effects?.length) {
     throw new DecisionRuleError("Supply context, effects or a withdrawal reason");
@@ -200,13 +215,16 @@ export function agentUpdate(
   }
   if (patch.effects?.length) {
     if (!d.answer) throw new DecisionRuleError("An effect requires a committed answer");
-    const answerRevision = d.answer.revision;
-    const effects = patch.effects.map((effect) => ({
-      ...effect,
-      text: required(effect.text, "Effect"),
-      answerRevision,
-      at: now,
-    }));
+    const current = d.answer;
+    const effects = patch.effects.map((effect) => {
+      // A save report can arrive after a newer answer committed.
+      const answerRevision = knowledgeRevision(effect.ref) ?? current.revision;
+      if (answerRevision !== current.revision && !d.history.some((a) => a.revision === answerRevision)) {
+        throw new DecisionRuleError("Unknown answer revision");
+      }
+      const text = launchSave ? "Saved to Knowledge" : required(effect.text, "Effect");
+      return { ...effect, text, answerRevision, at: now };
+    });
     next = { ...next, effects: [...d.effects, ...effects] };
   }
   return patch.withdraw ? withdraw(next, patch.withdraw.reason, now) : next;

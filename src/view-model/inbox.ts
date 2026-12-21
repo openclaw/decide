@@ -1,4 +1,5 @@
 import { answerSummary } from "../format.js";
+import { isKnowledgeEffect } from "../knowledge.js";
 import type { DecisionView, TranscriptResult } from "../protocol.js";
 import { fallbackTitle } from "../session-title.js";
 import { matchesAnchor } from "../transcript.js";
@@ -88,6 +89,11 @@ export function age(time: number, now = Date.now()) {
   return `${Math.floor(minutes / 1440)}d ago`;
 }
 
+export function knowledgeStatus(d: DecisionView) {
+  const saved = d.effects.some((effect) => effect.answerRevision === d.answer?.revision && isKnowledgeEffect(effect));
+  return saved ? " · Saved to Knowledge" : "";
+}
+
 export function summary(d: DecisionView) {
   const a = d.answer;
   if (d.status === "withdrawn") return d.withdrawnReason || "Withdrawn";
@@ -141,7 +147,7 @@ export function delivery(d: DecisionView) {
 }
 
 export function changeNotice(d: DecisionView) {
-  const effects = d.effects.filter((effect) => effect.answerRevision === d.answer?.revision);
+  const effects = d.effects.filter((effect) => effect.answerRevision === d.answer?.revision && !isKnowledgeEffect(effect));
   if (effects.length) {
     const text = effects.map((e) => e.text.trim().replace(/\.$/, "")).join("; ");
     return `The agent already acted on this: ${text}. Your new answer goes to it as a correction. It will undo what it can and tell you what it can't.`;

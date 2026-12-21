@@ -66,10 +66,22 @@ test("one named factory supplies stable system guidance; only the open-decisions
   assert.equal(hooks.filter((name) => name === "before_prompt_build").length, 1);
   const text = options.promptGuidance;
   assert.ok(text.split(/\s+/).length < 170);
+  assert.match(text, /silently if Knowledge tools are unavailable/);
+  assert.match(text, /knowledge_attach.*sequential chunks, ≤48 KiB decoded each/);
+  assert.match(text, /knowledge_attach.*evidence.*attribution.*knowledge_create_claim.*claim_kind: decision, assertion_origin: source/);
+  assert.match(text, /knowledge_correct.*full replacement.*never duplicate/);
+  assert.match(text, /decision_update.*knowledge:<claimId>@r<answerRevision>/);
   assert.match(text, /Decide is a decision inbox[\s\S]*decision_add[\s\S]*decision_resolve[\s\S]*decision_update/);
   assert.match(text, /Otherwise, keep working\. Either way, the answer arrives as a new message\./);
   tools({ ...caller, runId: "next" });
   assert.equal(setup().options.promptGuidance, text);
+});
+
+test("Knowledge corrections search for an active claim and create once if an earlier save was skipped", () => {
+  const { promptGuidance } = setup().options;
+  assert.match(promptGuidance, /active claim by reported ref, else knowledge_grep by D-ID/);
+  assert.match(promptGuidance, /If no active claim exists, knowledge_create_claim once/);
+  assert.match(promptGuidance, /If found, knowledge_correct changes \(full replacement\); never duplicate/);
 });
 
 test("direct tools preserve admitted identity, scoped inline results and change events", async () => {

@@ -361,3 +361,19 @@ test("a pending change to an already sent answer is withdrawn on reset", async (
   await decisions.retireSession(caller.sessionKey, caller.sessionId, "reset");
   assert.equal((await decisions.get(id))!.status, "withdrawn");
 });
+
+test("late Knowledge reports follow their answer revision without moving other effects", async () => {
+  const { decisions, add } = fixture();
+  const { id } = await add();
+  const first = await decisions.answer(id, 1, option);
+  const done = await decisions.commit(id, first.pending!.opId);
+  const second = await decisions.answer(id, done.revision, text);
+  await decisions.commit(id, second.pending!.opId);
+  const result = await decisions.agentUpdate(id, caller, { effects: [
+    { text: "Saved to Knowledge", ref: "knowledge:claim-id-1@r1" }, { text: "Applied" },
+  ] });
+  assert.deepEqual(result.effects.map((e) => e.answerRevision), [1, 2]);
+  await assert.rejects(decisions.agentUpdate(id, caller, {
+    effects: [{ text: "Future", ref: "knowledge:claim-id-3@r3" }],
+  }), /Unknown answer revision/);
+});

@@ -1,3 +1,4 @@
+import { isKnowledgeEffect } from "../knowledge.js";
 import type { DecisionView } from "../protocol.js";
 import {
   age,
@@ -6,6 +7,7 @@ import {
   closeAnswer,
   delivery,
   initialChoice,
+  knowledgeStatus,
   settledAction,
   summary,
   type Choice,
@@ -22,11 +24,12 @@ function settled(d: DecisionView) {
         ? "Settled by the agent in conversation"
         : "You decided";
   box.append(
-    el("div", "sub", d.answer ? `${who} · ${age(d.answer.at)}` : who),
+    el("div", "sub", d.answer ? `${who} · ${age(d.answer.at)}${knowledgeStatus(d)}` : who),
     el("div", "answer", summary(d)),
   );
   if (d.status !== "withdrawn") box.append(el("div", "sub", delivery(d)));
   for (const effect of d.effects) {
+    if (isKnowledgeEffect(effect)) continue;
     const prefix =
       d.answer?.revision === effect.answerRevision ? "Agent reported" : "On an earlier answer";
     box.append(
