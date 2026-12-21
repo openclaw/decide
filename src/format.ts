@@ -45,10 +45,16 @@ function resolvedLine(decision: Decision): string {
   return `- ${id} ${quote(decision.title)} → ${current}${repeat}`;
 }
 
+function knowledgeLines(d: Decision) {
+  const record = knowledgeRecord(d);
+  return record ? [knowledgeRecordPrefix + quote(record)] : [];
+}
+
 export function formatAnswers(decisions: Decision[]): string {
   const records = decisions.flatMap((d) => {
-    const record = knowledgeRecord(d);
-    return record ? [knowledgeRecordPrefix + quote(record)] : [];
+    // Launches hand off in the destination, never in the source notification.
+    if (d.delivery.channel === "new-session" || d.options.some((o) => o.id === d.answer?.optionId && o.startsSession)) return [];
+    return knowledgeLines(d);
   });
   return ["Decisions resolved in Decide:", ...decisions.map(resolvedLine), ...records,
     "Report what you did with decision_update."].join("\n");
@@ -70,5 +76,6 @@ export function formatNewSession(decision: Decision): string {
     `Person's answer: ${quote(option.label)}`,
     `Context from the agent that asked: ${quote(decision.context)}`,
     ...(option.detail ? [`Selected option details: ${quote(option.detail)}`] : []),
+    ...knowledgeLines(decision),
   ].join("\n");
 }

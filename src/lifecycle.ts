@@ -187,13 +187,23 @@ function withdraw(d: Decision, reason: string, now: number): Decision {
   };
 }
 
+function reportsLaunchSave(d: Decision, caller: AgentCaller, patch: AgentUpdatePatch) {
+  const { answer, delivery } = d;
+  return delivery.channel === "new-session" && answer?.by === "person" &&
+    delivery.answerRevision === answer.revision && d.source.agentId === caller.agentId &&
+    delivery.newSessionKey === caller.sessionKey && delivery.reservedSessionId === caller.sessionId &&
+    patch.context === undefined && !patch.withdraw && patch.effects?.length === 1 &&
+    knowledgeRevision(patch.effects[0].ref) === answer.revision;
+}
+
 export function agentUpdate(
   d: Decision,
   caller: AgentCaller,
   patch: AgentUpdatePatch,
   now: number,
 ): Decision {
-  checkCaller(d, caller);
+  const launchSave = reportsLaunchSave(d, caller, patch);
+  if (!launchSave) checkCaller(d, caller);
   if (d.status === "withdrawn") throw new DecisionConflictError(d.id);
   if (patch.context === undefined && !patch.withdraw && !patch.effects?.length) {
     throw new DecisionRuleError("Supply context, effects or a withdrawal reason");
@@ -212,7 +222,8 @@ export function agentUpdate(
       if (answerRevision !== current.revision && !d.history.some((a) => a.revision === answerRevision)) {
         throw new DecisionRuleError("Unknown answer revision");
       }
-      return { ...effect, text: required(effect.text, "Effect"), answerRevision, at: now };
+      const text = launchSave ? "Saved to Knowledge" : required(effect.text, "Effect");
+      return { ...effect, text, answerRevision, at: now };
     });
     next = { ...next, effects: [...d.effects, ...effects] };
   }

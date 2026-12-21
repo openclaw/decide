@@ -26,9 +26,8 @@ function correctionTarget(d: Decision) {
 
 export function knowledgeRecord(d: Decision) {
   const { id, title, context, options, answer } = d;
-  if (answer?.by !== "person" || d.delivery.channel === "new-session") return;
+  if (answer?.by !== "person") return;
   const selected = options.find((option) => option.id === answer.optionId);
-  if (selected?.startsSession) return;
   const name = answer.person?.displayName ?? answer.person?.profileId ?? "Unidentified person";
   const action = answer.kind === "close"
     ? `closed without answering${answer.text ? `: ${answer.text}` : ""}`

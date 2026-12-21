@@ -17,7 +17,7 @@ Status: prototype. See [SPEC.md](SPEC.md) for the design and [design/mockup.html
 
 When Knowledge tools are available, the agent that receives your answer saves it as a decision with the original Decide record as evidence. It uses your verified display name or profile ID, never assumes an admin is the owner, and records a close as **closed without answering**, not agreement. Changing an answer corrects the earlier claim.
 
-**Saved to Knowledge** appears in the inbox, session panel and inline card when the agent reports a verified save for the current answer. Until Knowledge supports direct plugin saves, this depends on the receiving agent. Without Knowledge tools, Decide still delivers answers normally. Chat settlements and new-session launches use ordinary conversation memory instead.
+**Saved to Knowledge** appears in the inbox, session panel and inline card when the agent reports a verified save for the current answer. Until Knowledge supports direct plugin saves, this depends on the receiving agent. Without Knowledge tools, Decide still delivers answers normally. When an answer starts a new session, only that session receives the save request. Chat settlements use ordinary conversation memory instead.
 
 ## Build and install
 
