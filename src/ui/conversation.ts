@@ -6,7 +6,7 @@ import {
   type TranscriptResult,
 } from "../protocol.js";
 import { anchorIndex, anchorScroll, sessionName } from "../view-model/inbox.js";
-import { button, el } from "./dom.js";
+import { button, el, linked } from "./dom.js";
 import type { Actions } from "./surface.js";
 
 function message(item: TranscriptItem, current: boolean) {
@@ -25,10 +25,10 @@ function message(item: TranscriptItem, current: boolean) {
     const lines = item.text.split("\n").slice(1);
     if (lines.at(-1) === "Report what you did with decision_update.") lines.pop();
     note.append(el("div", "caption", "Sent to the agent"));
-    for (const line of lines) note.append(el("div", "delivery-line", line.replace(/^- /, "")));
+    for (const line of lines) note.append(linked("div", "delivery-line", line.replace(/^- /, "")));
     return note;
   }
-  const text = el("div", item.kind, item.text);
+  const text = linked("div", item.kind, item.text);
   text.setAttribute("aria-label", item.kind === "user" ? "You" : "Agent");
   return text;
 }

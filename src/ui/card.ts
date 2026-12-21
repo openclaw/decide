@@ -1,6 +1,6 @@
 import type { ControlUiHost } from "openclaw/plugin-sdk/control-ui";
 import { cardState } from "../view-model/card.js";
-import { button, el } from "./dom.js";
+import { button, el, linked } from "./dom.js";
 import { editor } from "./editor.js";
 import { quickChoices } from "./panel.js";
 import { mountSurface, type Actions, type Content } from "./surface.js";
@@ -16,11 +16,11 @@ function card(root: HTMLElement, actions: Actions): Content {
       if (revision === d.revision) return;
       revision = d.revision;
       const state = cardState(d);
-      const question = el("h3", "title", d.title);
-      const context = el("p", "context", d.context);
+      const question = linked("h3", "title", d.title);
+      const context = linked("p", "context", d.context);
       if (state.kind === "receipt") {
         receipt ??= el("details", "receipt");
-        receipt.replaceChildren(el("summary", "line", state.line), question, context);
+        receipt.replaceChildren(linked("summary", "line", state.line), question, context);
         editor(receipt, d, actions);
         body.replaceChildren(receipt);
         return;

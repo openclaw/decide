@@ -48,6 +48,10 @@ Non-goals for this prototype
 
 ## 4. User experience
 
+### 4.0 Links in text
+
+Wherever Decide shows text written by an agent or a person (context, option details, answers, reported effects, receipts and conversation excerpts), absolute `http`/`https` URLs and Markdown links (`[label](url)`) become links that open in a new tab. Trailing sentence punctuation and unmatched closing brackets stay outside a bare URL. Other schemes stay plain text. Option details inside answer buttons stay plain, because a link can't sit inside a button.
+
 ### 4.1 Decide page
 
 A plugin page with a sidebar entry, in three columns that fill the page:
