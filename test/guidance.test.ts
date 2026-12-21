@@ -67,6 +67,7 @@ test("one named factory supplies stable system guidance; only the open-decisions
   const text = options.promptGuidance;
   assert.ok(text.split(/\s+/).length < 170);
   assert.match(text, /silently if Knowledge tools are unavailable/);
+  assert.match(text, /knowledge_attach.*sequential chunks, ≤48 KiB decoded each/);
   assert.match(text, /knowledge_attach.*evidence.*attribution.*knowledge_create_claim.*claim_kind: decision, assertion_origin: source/);
   assert.match(text, /knowledge_correct.*full replacement.*never duplicate/);
   assert.match(text, /decision_update.*knowledge:<claimId>@r<answerRevision>/);

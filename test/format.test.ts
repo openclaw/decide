@@ -90,3 +90,17 @@ test("corrections identify the latest reported claim or the delivered revision, 
   d.answer = { ...previous, by: "agent" };
   assert.doesNotMatch(formatAnswers([d]), /Knowledge record/);
 });
+
+test("long answers and close reasons keep full multi-chunk evidence but bounded, Unicode-safe claims", () => {
+  for (const kind of ["text", "close"] as const) {
+    for (const text of ["x".repeat(48_000), "🌍".repeat(24_000), "a" + "🌍".repeat(24_000)]) {
+      const saved = record(item(1, { answer: { kind, text, by: "person", revision: 1, at: 1 } }));
+      assert.equal(saved.answer.text, text);
+      assert.ok(Buffer.byteLength(JSON.stringify(saved)) > 48 * 1024);
+      assert.ok(saved.claim.length <= 2048);
+      assert.match(saved.claim, /… \(full answer in the attached record\)$/);
+      assert.equal(Buffer.from(saved.claim).toString(), saved.claim);
+      if (kind === "close") assert.match(saved.claim, /closed without answering/);
+    }
+  }
+});
