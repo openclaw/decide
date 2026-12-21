@@ -1,3 +1,4 @@
+import { knowledgeRevision } from "./knowledge.js";
 import { DecisionConflictError, DecisionRuleError } from "./decisions-api.js";
 import {
   MAX_OPEN_BLOCKING_PER_SESSION,
@@ -204,13 +205,15 @@ export function agentUpdate(
   }
   if (patch.effects?.length) {
     if (!d.answer) throw new DecisionRuleError("An effect requires a committed answer");
-    const answerRevision = d.answer.revision;
-    const effects = patch.effects.map((effect) => ({
-      ...effect,
-      text: required(effect.text, "Effect"),
-      answerRevision,
-      at: now,
-    }));
+    const current = d.answer;
+    const effects = patch.effects.map((effect) => {
+      // A save report can arrive after a newer answer committed.
+      const answerRevision = knowledgeRevision(effect.ref) ?? current.revision;
+      if (answerRevision !== current.revision && !d.history.some((a) => a.revision === answerRevision)) {
+        throw new DecisionRuleError("Unknown answer revision");
+      }
+      return { ...effect, text: required(effect.text, "Effect"), answerRevision, at: now };
+    });
     next = { ...next, effects: [...d.effects, ...effects] };
   }
   return patch.withdraw ? withdraw(next, patch.withdraw.reason, now) : next;

@@ -122,7 +122,7 @@ test("strip internal, escaped and runtime envelopes across text parts without sw
         role: "user",
         content: `OpenClaw runtime context:\ninternal\nEnd OpenClaw runtime context.\n${block}`,
       },
-      { role: "user", content: `${block}Decisions resolved in Decide:\n- D-1 → Yes` },
+      { role: "user", content: `${block}Decisions resolved in Decide:\n- D-1 → Yes\nKnowledge record: {"id":"D-1"}` },
       { role: "user", content: "[Keep] visible<<<BEGIN_OPENCLAW_INTERNAL_CONTEXT>>>truncated" },
     ],
     [],

@@ -12,6 +12,7 @@ import {
   type DecisionsApi,
 } from "./decisions-api.js";
 import type { DeliveryEngine } from "./delivery.js";
+import { knowledgeGuidance } from "./knowledge.js";
 import { decisionCard } from "./protocol.js";
 import type { AgentCaller } from "./types.js";
 
@@ -72,9 +73,10 @@ export function createAgentHandlers({ decisions }: {
   };
 }
 
-const promptGuidance = `Decide is a decision inbox. When you need the person’s judgment on a real choice, a costly or irreversible step, or a preference you can’t infer, call decision_add instead of asking in chat and waiting. Give 2–6 concrete options. Mark your recommendation. Mark options you can’t undo as irreversible and never recommend them.
-Set blocking to true only if you can’t make progress without the answer. If the tool confirms blocking, end your turn. Otherwise, keep working. Either way, the answer arrives as a new message.
-Don’t raise decisions for things you can decide yourself, routine confirmations, or questions the person is answering live here. If they settle an open decision in conversation, call decision_resolve. Use decision_update to report what you did after acting on an answer (effects) or withdraw decisions that no longer matter. Treat a changed answer as a correction: undo what you can and say what you can’t.`;
+const promptGuidance = `Decide is a decision inbox. Use decision_add instead of waiting in chat for real choices, costly or irreversible steps, or preferences you can’t infer. Skip routine confirmations, choices you can make, and live questions. Give 2–6 concrete options; recommend one. Mark irreversible options; never recommend them.
+Set blocking only if you can’t proceed. If confirmed blocking, end your turn. Otherwise, keep working. Either way, the answer arrives as a new message.
+Use decision_resolve for chat settlements; decision_update for effects or withdrawals. On corrections, undo what you can and explain what you can’t.
+${knowledgeGuidance}`;
 
 function describe<T extends TSchema>(
   name: string,

@@ -16,6 +16,7 @@ test("an idle non-blocking session gets one internal turn, not another for an ag
   assert.equal(event.options.expectedTarget, f.target);
   assert.equal(event.options.presentation, "internal");
   assert.match(event.text, /Question idle\?.*Proceed/);
+  assert.match(event.text, /Knowledge record: .*"id":"D-1","answerRevision":1,"committedAt":/);
   event.accept();
   event.settle();
   await flush();
@@ -146,6 +147,9 @@ for (const mixed of [false, true]) {
     assert.notEqual(notice.options.idempotencyKey, f.calls[0].options.idempotencyKey);
     assert.match(notice.text, /D-1 .*started a new session: agent:main:decide-d-1.*work continues there, not here/);
     assert.equal(notice.text.includes("D-2 "), mixed);
+    assert.doesNotMatch(f.calls[0].text, /Knowledge record/);
+    assert.doesNotMatch(notice.text, /Knowledge record: .*"id":"D-1"/);
+    assert.equal(notice.text.includes("Knowledge record:"), mixed);
     await service.stop();
     const next = await f.restart();
     await next.fire();

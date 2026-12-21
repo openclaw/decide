@@ -1,3 +1,4 @@
+import { knowledgeRecordPrefix } from "./knowledge.js";
 import type { TranscriptItem, TranscriptResult } from "./protocol.js";
 import type { Decision } from "./types.js";
 
@@ -132,7 +133,8 @@ export function normalizeTranscript(
         const text = filter ? filter(part.text) : part.text.trim();
         if (!text) continue;
         if (text.startsWith("Decisions resolved in Decide:")) {
-          items.push({ kind: "delivery", text, ...time });
+          const summary = text.split("\n").filter((line) => !line.startsWith(knowledgeRecordPrefix)).join("\n");
+          items.push({ kind: "delivery", text: summary, ...time });
         } else if (role !== "system") {
           items.push({ kind: role === "assistant" ? "agent" : "user", text, ...time });
         }

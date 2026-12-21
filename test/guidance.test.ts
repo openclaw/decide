@@ -66,6 +66,10 @@ test("one named factory supplies stable system guidance; only the open-decisions
   assert.equal(hooks.filter((name) => name === "before_prompt_build").length, 1);
   const text = options.promptGuidance;
   assert.ok(text.split(/\s+/).length < 170);
+  assert.match(text, /silently if Knowledge tools are unavailable/);
+  assert.match(text, /knowledge_attach.*evidence.*attribution.*knowledge_create_claim.*claim_kind: decision, assertion_origin: source/);
+  assert.match(text, /knowledge_correct.*full replacement.*never duplicate/);
+  assert.match(text, /decision_update.*knowledge:<claimId>@r<answerRevision>/);
   assert.match(text, /Decide is a decision inbox[\s\S]*decision_add[\s\S]*decision_resolve[\s\S]*decision_update/);
   assert.match(text, /Otherwise, keep working\. Either way, the answer arrives as a new message\./);
   tools({ ...caller, runId: "next" });

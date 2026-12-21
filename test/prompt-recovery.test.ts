@@ -51,7 +51,10 @@ test("startup batches old queued, uncertain, orphaned and abandoned prompt rows 
   assert.equal(f.calls.length, 1);
   const [event] = f.calls;
   assert.equal(event.options.presentation, "internal");
-  assert.deepEqual(event.text.match(/D-\d+/g), ["D-1", "D-2", "D-3", "D-4", "D-6", "D-7"]);
+  const answers = [...event.text.matchAll(/^- (D-\d+) /gm)].map((match) => match[1]);
+  assert.deepEqual(answers, ["D-1", "D-2", "D-3", "D-4", "D-6", "D-7"]);
+  const records = [...event.text.matchAll(/^Knowledge record: (.+)$/gm)].map((match) => JSON.parse(match[1]).id);
+  assert.deepEqual(records, ["D-1", "D-2", "D-3", "D-4", "D-6"]);
   assert.doesNotMatch(event.text, /Previously frozen/);
   assert.match(event.text, /started a new session: agent:main:started/);
   assert.equal((await f.get("D-6")).promptClaim, undefined);
