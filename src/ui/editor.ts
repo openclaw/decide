@@ -12,7 +12,7 @@ import {
   summary,
   type Choice,
 } from "../view-model/inbox.js";
-import { button, el } from "./dom.js";
+import { button, el, linked } from "./dom.js";
 import type { Actions } from "./surface.js";
 
 function settled(d: DecisionView) {
@@ -25,7 +25,7 @@ function settled(d: DecisionView) {
         : "You decided";
   box.append(
     el("div", "sub", d.answer ? `${who} · ${age(d.answer.at)}${knowledgeStatus(d)}` : who),
-    el("div", "answer", summary(d)),
+    linked("div", "answer", summary(d)),
   );
   if (d.status !== "withdrawn") box.append(el("div", "sub", delivery(d)));
   for (const effect of d.effects) {
@@ -33,7 +33,7 @@ function settled(d: DecisionView) {
     const prefix =
       d.answer?.revision === effect.answerRevision ? "Agent reported" : "On an earlier answer";
     box.append(
-      el("div", "effect", `${prefix}: ${effect.text}${effect.ref ? ` · ${effect.ref}` : ""}`),
+      linked("div", "effect", `${prefix}: ${effect.text}${effect.ref ? ` · ${effect.ref}` : ""}`),
     );
   }
   return box;
@@ -133,7 +133,7 @@ export function editor(
     if (option !== "other") {
       if (option.recommended) label.append(el("span", "rec", "Recommended"));
       if (d.answer?.optionId === option.id) label.append(el("span", "sub", "Current answer"));
-      const detail = el("span", "sub", option.detail);
+      const detail = linked("span", "sub", option.detail ?? "");
       if (option.irreversible) detail.append(el("span", "warning", " Can't be undone."));
       if (option.startsSession) detail.append(" Starts a new session.");
       if (detail.textContent) copy.append(detail);

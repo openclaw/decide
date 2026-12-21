@@ -1,6 +1,6 @@
 import type { ControlUiHost } from "openclaw/plugin-sdk/control-ui";
 import { DecideMethods, type ReceiptItem } from "../protocol.js";
-import { el } from "./dom.js";
+import { el, linked } from "./dom.js";
 import { watchDecisions } from "./surface.js";
 
 type NoticeView = Parameters<ControlUiHost["ui"]["registerNoticeView"]>[0];
@@ -19,8 +19,8 @@ export const mountReceipt: NoticeView["mount"] = (container, context) => {
       if (!live.active() || token !== generation) return;
       root.replaceChildren(...rows.map(({ id, title, answer, effects }) => {
         const item = el("article", "quick");
-        item.append(el("strong", "question", `${id} · ${title}`), el("div", "answer", answer));
-        for (const effect of effects) item.append(el("div", "effect", `Agent reported: ${effect}`));
+        item.append(el("strong", "question", `${id} · ${title}`), linked("div", "answer", answer));
+        for (const effect of effects) item.append(linked("div", "effect", `Agent reported: ${effect}`));
         return item;
       }));
     } catch {

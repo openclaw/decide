@@ -52,6 +52,14 @@
 :is(.decide-page, .decide-inline) .decide-primary:enabled:hover { background: var(--accent-hover); }
 :is(.decide-page, .decide-panel, .decide-inline) .decide-link { color: var(--muted); }
 :is(.decide-page, .decide-panel, .decide-inline) .decide-link:hover { color: var(--text-strong); text-decoration: underline; }
+:is(.decide-page, .decide-panel, .decide-inline) .decide-url {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+:is(.decide-page, .decide-panel, .decide-inline) .decide-url:hover { text-decoration-color: currentColor; }
 .decide-sub { display: block; font-size: 12.5px; color: var(--muted); }
 .decide-bar, .decide-tabs, .decide-meta, .decide-footer, .decide-actions,
 .decide-conversation-head, .decide-conversation-foot, .decide-banner, .decide-strip {
