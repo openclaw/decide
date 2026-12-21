@@ -81,11 +81,13 @@ test("corrections identify the latest reported claim or the delivered revision, 
   const previous = d.answer!;
   d.history = [previous, { ...previous, revision: 2 }];
   d.answer = { ...previous, revision: 3, optionId: "no" };
-  assert.equal(record(d).correct, undefined);
+  assert.equal(record(d).priorClaimRef, undefined);
+  assert.equal(record(d).replacesRevision, undefined);
   d.delivery = { state: "queued", correction: true, replacesRevision: 2, answerRevision: 3 };
-  assert.equal(record(d).correct, "D-1 r2");
+  assert.equal(record(d).replacesRevision, 2);
+  assert.equal(record(d).priorClaimRef, undefined);
   d.effects = [2, 1].map((r) => ({ text: "Saved to Knowledge", ref: `knowledge:claim-id-${r}@r${r}`, answerRevision: r, at: 2 }));
-  assert.equal(record(d).correct, "knowledge:claim-id-2@r2");
+  assert.equal(record(d).priorClaimRef, "knowledge:claim-id-2@r2");
   assert.doesNotMatch(formatAnswers([d]), /You already did/);
   d.answer = { ...previous, by: "agent" };
   assert.doesNotMatch(formatAnswers([d]), /Knowledge record/);

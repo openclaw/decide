@@ -11,7 +11,7 @@ export function isKnowledgeEffect(effect: Effect) {
 
 // Interim handoff to the receiving agent until Knowledge supports direct saves.
 export const knowledgeRecordPrefix = "Knowledge record: ";
-export const knowledgeGuidance = `Skip Knowledge records silently if Knowledge tools are unavailable. Otherwise check knowledge_grep by decision ID first. Attach each record’s exact JSON programmatically with knowledge_attach (sequential chunks, ≤48 KiB decoded each). Use returned evidence, supplied attribution and claim with knowledge_create_claim (claim_kind: decision, assertion_origin: source). On changes use knowledge_correct (full replacement) for the active claim; never duplicate. Verify, then decision_update with effect {text:"Saved to Knowledge",ref:"knowledge:<claimId>@r<answerRevision>"} using the new claim ID.`;
+export const knowledgeGuidance = `Skip Knowledge records silently if Knowledge tools are unavailable. Find each decision’s active claim by reported ref, else knowledge_grep by D-ID. Attach exact JSON programmatically with knowledge_attach (sequential chunks, ≤48 KiB decoded each). Use returned evidence, attribution and claim. If no active claim exists, knowledge_create_claim once (claim_kind: decision, assertion_origin: source). If found, knowledge_correct changes (full replacement); never duplicate. Verify, then decision_update with effect {text:"Saved to Knowledge",ref:"knowledge:<claimId>@r<answerRevision>"} using the active claim ID.`;
 
 function correctionTarget(d: Decision) {
   if (!d.delivery.correction) return;
@@ -21,7 +21,7 @@ function correctionTarget(d: Decision) {
     if (isKnowledgeEffect(effect) && effect.answerRevision < d.answer!.revision &&
         (!latest || effect.answerRevision >= latest.answerRevision)) latest = effect;
   }
-  return latest?.ref ?? `${d.id} r${d.delivery.replacesRevision}`;
+  return latest?.ref;
 }
 
 function excerpt(text: string, limit: number, suffix: string) {
@@ -49,6 +49,7 @@ export function knowledgeRecord(d: Decision) {
     answer: { kind: answer.kind, optionId: answer.optionId, detail: selected?.detail, text: answer.text },
     claim: excerpt(`${id} r${answer.revision}: ${title} — ${name} ${action}`,
       2048, "… (full answer in the attached record)"),
-    correct: correctionTarget(d),
+    replacesRevision: d.delivery.correction ? d.delivery.replacesRevision : undefined,
+    priorClaimRef: correctionTarget(d),
   };
 }

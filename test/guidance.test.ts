@@ -77,6 +77,13 @@ test("one named factory supplies stable system guidance; only the open-decisions
   assert.equal(setup().options.promptGuidance, text);
 });
 
+test("Knowledge corrections search for an active claim and create once if an earlier save was skipped", () => {
+  const { promptGuidance } = setup().options;
+  assert.match(promptGuidance, /active claim by reported ref, else knowledge_grep by D-ID/);
+  assert.match(promptGuidance, /If no active claim exists, knowledge_create_claim once/);
+  assert.match(promptGuidance, /If found, knowledge_correct changes \(full replacement\); never duplicate/);
+});
+
 test("direct tools preserve admitted identity, scoped inline results and change events", async () => {
   const { tools, decisions, events, descriptors } = setup();
   assert.deepEqual(descriptors[0], {
