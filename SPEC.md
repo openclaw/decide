@@ -72,9 +72,13 @@ Keyboard: `j`/`k` move, `1`–`9` choose, `r` own words, Enter send, `c` convers
 
 Copy rules: no tags or badges in the list, no static hint text next to buttons, no internal IDs except in transcript-facing text where mentioning "D-17" lets the agent settle it in chat.
 
-### 4.2 Session panel
+### 4.2 Session panel and header badge
 
 A panel beside the existing session chat, registered with `host.ui.registerPanel`. It lists that session's open decisions with one button per option (irreversible options open the decision on the Decide page instead), and a collapsed "N decided" list. "Open the session" on the Decide page uses `host.ui.openPanel("decide", { sessionKey, agentId })`, which opens the real session with this panel beside it.
+
+A `session-header` accessory shows this session’s open decisions as a quiet button: “2 open · 1 blocking” or “1 open” when none are blocking. It renders nothing at zero. Only `open` rows matching both `sessionKey` and `agentId` count; a pending answer disappears from the count during Undo and returns if undone. The button’s accessible name includes the counts and says it opens Decide. Activating it opens the panel for that same session, including in a split view.
+
+Mounting reads the session’s open list without changing it. The badge uses the same change events and connection lifecycle as the panel and inline cards. In a normal narrow chat pane, OpenClaw places accessories below the title bar, not inside its row of controls. Compact and subagent-reader panes omit the normal header slot.
 
 ### 4.3 Inline decision card
 
@@ -90,7 +94,7 @@ Mounting or scrolling back into history reads `decide.get` for the source sessio
 
 After a source event completes with execution confirmed, Decide posts one transcript-only `decision-receipt` notice (version 1). This includes the source notification of a launched session, not the launch itself. The notice says “You answered D-16, D-15, D-17 in Decide.” Its data contains only ordered `{ id, answerRevision }` references from the frozen batch. The idempotency key is the event key plus `:receipt`. Posting uses the generation checked before enqueue, omits both `deliver` and `systemEvent`, and is best effort: failures are logged and dropped, never changing delivery or starting a turn.
 
-The host mounts the disclosure only on expansion. `decide.receipt` checks the source agent and session and reads the named committed answers, including earlier revisions after a correction. Only effects for that revision appear, refreshed on change. Closing disposes the view and its subscriptions. Without a permitted renderer the text remains. There is no header badge.
+The host mounts the disclosure only on expansion. `decide.receipt` checks the source agent and session and reads the named committed answers, including earlier revisions after a correction. Only effects for that revision appear, refreshed on change. Closing disposes the view and its subscriptions. Without a permitted renderer the text remains.
 
 ## 5. Data model
 

@@ -8,7 +8,7 @@ Status: prototype. See [SPEC.md](SPEC.md) for the design and [design/mockup.html
 
 - **Agent tools:** `decision_add` (ask, with options and a recommendation), `decision_resolve` (settled in conversation), `decision_update` (report effects or withdraw). Tool guidance is added to the system prompt only when these tools are callable.
 - **Decide page:** open and done decisions, ranked by whether an agent is waiting, with a read-only excerpt of the conversation that raised each one. Page state lives in the URL (`p.view`, `p.decision`, `p.conversation`).
-- **Session panel:** a session's open decisions beside its chat.
+- **Session panel and header badge:** see how many decisions are open or blocking in this session. Select the count to open the panel beside the chat. The badge disappears when nothing is waiting for an answer.
 - **Inline cards:** answer directly in chat, write your own answer, or undo within four seconds. Settled cards collapse to one line; expand one to review or change your answer.
 - **Delivery receipts:** expand a transcript notice to review the answers sent together and what the agent reported doing. The receipt itself never starts a turn.
 - **Delivery:** every answer, close, or correction starts a turn or queues a follow-up if the agent is busy. Answers with overlapping 4-second undo windows are sent together. Some options start a new session and notify the session that asked.
