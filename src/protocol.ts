@@ -1,9 +1,14 @@
 import type { AnswerInput, Decision, DecisionId } from "./types.js";
 
+export const humanScope = "operator.admin";
+export const decisionReceipt = { id: "decision-receipt", version: 1 } as const;
+export const decisionCard = { id: "decision-card", version: 1 } as const;
+
 /** Gateway methods the Decide page calls with host.request. All require operator.admin. */
 export const DecideMethods = {
   list: "decide.list",
   get: "decide.get",
+  receipt: "decide.receipt",
   answer: "decide.answer",
   undo: "decide.undo",
   commitNow: "decide.commitNow",
@@ -17,8 +22,12 @@ export type DecisionView = Decision & {
 export type ListParams = { view: "open" | "done"; sessionKey?: string };
 export type ListResult = { decisions: DecisionView[]; storeFull: boolean };
 
-export type GetParams = { id: DecisionId };
+export type GetParams = {
+  id: DecisionId;
+  source?: { sessionKey: string; agentId?: string; toolCallId: string };
+};
 export type GetResult = { decision: DecisionView };
+export type ReceiptItem = { id: string; title: string; answer: string; effects: string[] };
 
 /** Used for first answers and for changes; the server decides which from the current status. */
 export type AnswerParams = { id: DecisionId; expectedRevision: number; answer: AnswerInput };

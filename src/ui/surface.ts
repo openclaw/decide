@@ -6,6 +6,8 @@ import {
   type AnswerParams,
   type AnswerResult,
   type DecisionView,
+  type GetParams,
+  type GetResult,
   type ListParams,
   type ListResult,
   type UndoResult,
@@ -41,9 +43,10 @@ export function mountSurface(
   context: ControlUiViewContext<unknown>,
   create: (root: HTMLElement, actions: Actions) => Content,
   sessionKey?: string,
+  card?: GetParams,
 ) {
-  const { host, signal } = context;
-  const root = el("section", sessionKey === undefined ? "page" : "panel");
+  const { host } = context;
+  const root = el("section", card ? "inline" : sessionKey === undefined ? "page" : "panel");
   root.tabIndex = -1;
   const full = el("div", "banner", "Decide is full. Clear old decisions before adding more.");
   const error = el("div", "banner");
@@ -54,15 +57,11 @@ export function mountSurface(
   root.append(full, error, loading);
   container.append(root);
   let data = inbox([]);
-  let presented = context.presented;
-  let connected = host.connection.connected;
-  let disposed = false;
   let writing = false;
   let generation = 0;
-  let debounce: number | undefined;
   let tick: number | undefined;
   let loadError = false;
-  const active = () => !disposed && !signal.aborted && presented && connected;
+  const active = () => live.active();
   const content = create(root, {
     host,
     active,
@@ -195,21 +194,28 @@ export function mountSurface(
     }
   }
 
-  async function refresh() {
-    window.clearTimeout(debounce);
-    if (!active() || writing) return;
-    const token = ++generation;
+  async function load() {
+    if (card) {
+      const { decision } = await host.request<GetResult>(DecideMethods.get, card);
+      return { rows: [decision], storeFull: false };
+    }
     const list = (view: Tab) => {
       const params: ListParams = sessionKey === undefined ? { view } : { view, sessionKey };
       return host.request<ListResult>(DecideMethods.list, params);
     };
+    const [open, done] = await Promise.all([list("open"), list("done")]);
+    return { rows: [...open.decisions, ...done.decisions], storeFull: open.storeFull || done.storeFull };
+  }
+
+  async function refresh() {
+    if (!active() || writing) return;
+    const token = ++generation;
     try {
-      const [open, done] = await Promise.all([list("open"), list("done")]);
+      const { rows, storeFull } = await load();
       if (!active() || generation !== token) return;
       loading.hidden = true;
       if (loadError) error.hidden = true;
-      full.hidden = !open.storeFull && !done.storeFull;
-      const rows = [...open.decisions, ...done.decisions];
+      full.hidden = !storeFull;
       const stillSending = data.pending.filter(
         (d) => d.pending!.commitAt > Date.now() && !rows.some((r) => r.id === d.id),
       );
@@ -224,18 +230,45 @@ export function mountSurface(
     }
   }
 
+  const live = watchDecisions(context, sessionKey, {
+    refresh,
+    changed: content.changed,
+    pause() {
+      generation++;
+      window.clearTimeout(tick);
+      content.pause?.();
+    },
+    dispose() {
+      content.dispose?.();
+      root.remove();
+    },
+  });
+  void refresh();
+  return { ...live, focus: () => root.focus() };
+}
+
+export function watchDecisions(
+  context: ControlUiViewContext<unknown>,
+  sessionKey: string | undefined,
+  callbacks: { refresh: () => void; changed?: Content["changed"]; pause: () => void; dispose: () => void },
+) {
+  const { host, signal } = context;
+  const { refresh } = callbacks;
+  let presented = context.presented;
+  let connected = host.connection.connected;
+  let disposed = false;
+  let debounce: number | undefined;
+  const active = () => !disposed && !signal.aborted && presented && connected;
   const offChange = createFeatureClient(contract, host).on("changed", (event) => {
     if (!active() || (sessionKey && event.sessionKey && event.sessionKey !== sessionKey)) return;
-    content.changed?.(event.sessionKey);
+    callbacks.changed?.(event.sessionKey);
     window.clearTimeout(debounce);
     debounce = window.setTimeout(refresh, 80);
   });
   function resume() {
-    generation++;
-    window.clearTimeout(tick);
     window.clearTimeout(debounce);
-    content.pause?.();
-    if (active()) void refresh();
+    callbacks.pause();
+    if (active()) refresh();
   }
   const offHost = host.subscribe(() => {
     if (connected === host.connection.connected) return;
@@ -249,17 +282,13 @@ export function mountSurface(
     offHost();
     offChange();
     resume();
-    content.dispose?.();
-    root.remove();
+    callbacks.dispose();
   }
   if (signal.aborted) dispose();
-  else {
-    signal.addEventListener("abort", dispose, { once: true });
-    void refresh();
-  }
+  else signal.addEventListener("abort", dispose, { once: true });
   return {
+    active,
     dispose,
-    focus: () => root.focus(),
     update(next: boolean) {
       if (presented !== next) {
         presented = next;

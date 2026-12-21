@@ -68,6 +68,7 @@ type DispatchState = {
   channel?: "prompt" | "event" | "new-session";
   answerRevision?: number;
   batchId?: string;
+  journalSlot?: number;
   runId?: string;
   newSessionKey?: string;
   correction?: boolean;

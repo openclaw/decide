@@ -17,12 +17,14 @@
   "uiCapabilities": [
     "page",
     "navigation",
-    "panel"
+    "panel",
+    "accessory",
+    "inline"
   ],
   "controlUi": {
-    "entry": "dist/control-ui/d43d7dd70b2a59f99993813a5458187a43712e72aca93362372348df8af533ab/index.js",
+    "entry": "dist/control-ui/0b0d8da0a761e5e238eb281d6768ac52d166332c4c390f95a71a1d624f9a5eee/index.js",
     "styles": [
-      "dist/control-ui/d43d7dd70b2a59f99993813a5458187a43712e72aca93362372348df8af533ab/index.css"
+      "dist/control-ui/0b0d8da0a761e5e238eb281d6768ac52d166332c4c390f95a71a1d624f9a5eee/index.css"
     ]
   },
   "contracts": {

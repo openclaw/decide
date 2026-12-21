@@ -14,6 +14,7 @@ import {
   remaining,
   sections,
   selectedRow,
+  sessionBadge,
   sessionName,
   settledAction,
   shortcut,
@@ -186,4 +187,49 @@ test("conversation anchor matches tool call, never position or question; clamp s
     [50, 600, 1500].map((top) => anchorScroll(top, 300, 1600)),
     [0, 500, 1300],
   );
+});
+
+test("awaiting settlement is queued or running, not an uncertain replay", () => {
+  const d = decision("a", { status: "answered", answer, delivery: {
+    state: "uncertain", admitted: true, awaitingSettlement: true, channel: "event",
+  } });
+  assert.match(delivery(d), /Queued or running/);
+  delete d.delivery.awaitingSettlement;
+  assert.equal(delivery(d), "Delivery couldn’t be confirmed.");
+});
+
+test("an archived delivery shows its reason, including a failed launch notification", () => {
+  const failure = { state: "undeliverable", error: "The session is archived." } as const;
+  const d = decision("a", { status: "answered", answer, delivery: failure });
+  assert.equal(delivery(d), failure.error);
+  d.delivery = { state: "sent", channel: "new-session", sourceNotice: failure };
+  assert.match(delivery(d), /started its own session.*archived/);
+});
+
+test("session badge counts only open decisions for the mounted session and agent", () => {
+  const target = { sessionKey: "key", agentId: "agent" };
+  const first = decision("a");
+  const blocking = decision("b", { blocking: true });
+  const pending = decision("c", {
+    status: "pending", blocking: true,
+    pending: { opId: "undo", commitAt: 4000, answer, previous: { status: "open" } },
+  });
+  const others = [
+    pending,
+    decision("d", { source: { ...first.source, sessionKey: "elsewhere" } }),
+    decision("e", { source: { ...first.source, agentId: "elsewhere" }, blocking: true }),
+    decision("f", { status: "answered", answer }),
+  ];
+  assert.deepEqual(sessionBadge([first, blocking, ...others], target), {
+    label: "2 open · 1 blocking", ariaLabel: "Open Decide for this session: 2 open decisions, 1 blocking", blocking: 1,
+  });
+  assert.deepEqual(sessionBadge([first, ...others], target), {
+    label: "1 open", ariaLabel: "Open Decide for this session: 1 open decision", blocking: 0,
+  });
+  assert.equal(sessionBadge(others, target), undefined);
+});
+
+test("session badge renders nothing for an empty or unidentified session", () => {
+  assert.equal(sessionBadge([], { sessionKey: "key", agentId: "agent" }), undefined);
+  assert.equal(sessionBadge([decision("a")], { sessionKey: "key" }), undefined);
 });

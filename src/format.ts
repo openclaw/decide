@@ -9,6 +9,13 @@ function quote(text: string): string {
   return JSON.stringify(text).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 }
 
+export function answerSummary(options: Decision["options"], a: Answer) {
+  if (a.kind === "close")
+    return a.text ? `Closed without answering: ${a.text}` : "Closed without answering";
+  if (a.kind === "text") return a.text || "No answer";
+  return options.find((o) => o.id === a.optionId)?.label ?? "Selected an option";
+}
+
 function describe(decision: Decision, answer: Answer): string {
   if (answer.kind === "close") {
     return `closed without an answer${answer.text ? `: ${quote(answer.text)}` : ""}`;
