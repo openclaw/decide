@@ -22,9 +22,9 @@
     "inline"
   ],
   "controlUi": {
-    "entry": "dist/control-ui/0cf57dc8f0754112e497371921af8de52d942140f01154f5a7786d210f995e8b/index.js",
+    "entry": "dist/control-ui/7ba4368ac2d9ddc9bba046406c3dc84f97127f13f8891b083986d227979ed5c7/index.js",
     "styles": [
-      "dist/control-ui/0cf57dc8f0754112e497371921af8de52d942140f01154f5a7786d210f995e8b/index.css"
+      "dist/control-ui/7ba4368ac2d9ddc9bba046406c3dc84f97127f13f8891b083986d227979ed5c7/index.css"
     ]
   },
   "contracts": {
